@@ -15,8 +15,8 @@ static const std::vector<Choice> SHIFTS = {{310, "170 Hz (the usual one)", "170"
 static const std::vector<Choice> TICKS = {{320, "Automatic frequency control (AFC)", "afc"}, {321, "Reverse (mark and space the other way round)", "reverse"},
     {322, "Send where I sent before (lock TX)", "tx_lock"}, {323, "Letters again after a space, receiving (USOS)", "usos_rx"}, {324, "Letters again after a space, sending", "usos_tx"},
     {325, "Idle signals while I think (diddle)", "diddle"}, {326, "European figures (ITA2)", "ita2"}};
-struct Place { int id; const char* text; double mark; };
-// the RTTY part of each band; the mark is put here
+struct Place { int id; const char* text; double dial; };
+// the RTTY part of each band; the radio is set to this
 static const std::vector<Place> PLACES = {{400, "80 m    3.585", 3.585}, {401, "40 m    7.045", 7.045}, {402, "40 m    7.085", 7.085}, {403, "30 m    10.142", 10.142}, {404, "20 m    14.085", 14.085},
     {405, "17 m    18.105", 18.105}, {406, "15 m    21.085", 21.085}, {407, "12 m    24.925", 24.925}, {408, "10 m    28.085", 28.085}};
 
@@ -63,7 +63,7 @@ void App::build_menu() {
     line(m);
     item(m, 341, "Bring the signal to the usual tones (tunes the radio)\tCtrl+N", [this]() { net_radio(); });
     k = in(m, "Go to the RTTY part of a band");
-    for (auto& p : PLACES) { const double f = p.mark; item(k, p.id, p.text, [this, f]() { tune_radio(f); }); }
+    for (auto& p : PLACES) { const double f = p.dial; item(k, p.id, p.text, [this, f]() { tune_radio(f); }); }
     line(m);
     item(m, 345, "Set the radio to take data sound from USB", [this]() {
         if (engine.sending()) { status("The radio is transmitting.", true); return; }

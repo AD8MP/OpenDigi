@@ -177,18 +177,19 @@ void App::find_signal(double about, double reach) {
     if (f) { tune_sound(f); status(u::fmt("Listening to the signal at %.0f Hz.", f)); }
     else status("No RTTY signal is found in what the radio hears now.");
 }
+// The frequency that is shown, logged and given to OpenLogBook is the one on the radio's dial
+double App::dial_mhz() { return rig_.connected ? rig_.mhz : u::to_double(text(fld_["freq"])).value_or(0); }
 double App::mark_mhz() {
-    if (!rig_.connected) return u::to_double(text(fld_["freq"])).value_or(0);
+    if (!rig_.connected) return dial_mhz();
     const double mark = engine.heard_tones().mark, sign = mode_inverts(rig_.mode) ? 1 : -1;
     if (fsk_mode(rig_.mode)) return rig_.mhz + sign * (mark - 2125) / 1e6;   // the radio shows the mark
     if (sound_mode(rig_.mode)) return rig_.mhz + sign * mark / 1e6;
     return rig_.mhz;
 }
-void App::tune_radio(double mark) {
-    if (!rig_.connected) { set_text(fld_["freq"], mhz_text(mark)); status("The radio is not connected: only the Freq box was changed."); return; }
+void App::tune_radio(double dial) {
+    if (!rig_.connected) { set_text(fld_["freq"], mhz_text(dial)); status("The radio is not connected: only the Freq box was changed."); return; }
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
-    const double t = engine.heard_tones().mark, sign = mode_inverts(rig_.mode) ? 1 : -1;
-    radio.set_freq(fsk_mode(rig_.mode) ? mark - sign * (t - 2125) / 1e6 : sound_mode(rig_.mode) ? mark - sign * t / 1e6 : mark);
+    radio.set_freq(dial);
 }
 void App::net_radio() {
     if (!rig_.connected) { status("The radio is not connected.", true); return; }
@@ -197,7 +198,8 @@ void App::net_radio() {
     // with FSK the mark is at 2125 Hz in either case. With sound the pair of tones has its lower one there
     const bool up = fsk_mode(rig_.mode) && inverted();
     tune_sound(2125 + store.num("shift") / 2.0 * (up ? -1 : 1));
-    tune_radio(at);
+    const double t = engine.heard_tones().mark, sign = mode_inverts(rig_.mode) ? 1 : -1;
+    tune_radio(at - sign * (fsk_mode(rig_.mode) ? t - 2125 : t) / 1e6);   // the signal stays, so the dial moves
 }
 void App::radio_mode() {
     if (!rig_.connected) { status("The radio is not connected.", true); return; }
@@ -210,14 +212,12 @@ void App::radio_mode() {
     for (auto& want : fsk ? F : side == "USB" ? U : L)
         for (auto& m : radio.modes()) if (u::upper(m) == want) {
             if (rig_.mode == m) { status("The radio is in " + m + "."); return; }
-            // the station that is heard stays: its mark moves to the usual tone, and the dial with it
-            const double at = mark_mhz(), half = store.num("shift") / 2.0, sign = mode_inverts(m) ? 1 : -1;
-            const bool inv = mode_inverts(m) != store.on("reverse");
-            middle_ = 2125 + (fsk && inv ? -half : half);
-            const double tone = middle_ + (inv ? half : -half);
+            // the dial stays where it is. LSB and LSB-D sound the same, so a station that is heard stays too; otherwise the usual tones
+            const double dial = rig_.mhz, half = store.num("shift") / 2.0;
+            const bool alike = !fsk && sound_mode(rig_.mode) && !fsk_mode(rig_.mode) && mode_inverts(m) == mode_inverts(rig_.mode);
             radio.set_mode(m);
-            radio.set_freq(fsk ? at - sign * (tone - 2125) / 1e6 : at - sign * tone / 1e6);
-            tune_sound(middle_);
+            radio.set_freq(dial);                            // some radios move it with the mode
+            if (!alike) tune_sound(2125 + (fsk && mode_inverts(m) != store.on("reverse") ? -half : half));
             status("The radio is set to " + m + ".");
             return;
         }
@@ -289,7 +289,7 @@ void App::received(char c, bool own) {
 void App::word_done() {   // callsigns stand out, and tell whether they were worked before
     const Str w = std::exchange(word_, "");
     if (!looks_like_call(w) || w == u::upper(store.get("station_callsign"))) return;
-    const Str band = freq_to_band(u::fmt("%.6f", mark_mhz()));
+    const Str band = freq_to_band(u::fmt("%.6f", dial_mhz()));
     const bool worked = !dupe(w, band).empty();
     color_last(w.size(), ink(worked ? RGB(0x90, 0x90, 0x90) : RGB(0x1f, 0x5f, 0xae)), !worked);
 }
@@ -417,10 +417,10 @@ void App::slow_tick() {
     else if (!now.on) { set_text(lamp_, " RIG OFF "); color(lamp_, RGB(255, 255, 255), RGB(0x9e, 0x9e, 0x9e)); }
     else if (now.connected) { set_text(lamp_, " RX "); color(lamp_, RGB(255, 255, 255), RGB(0x2e, 0x7d, 0x32)); }
     else { set_text(lamp_, " NO RIG "); color(lamp_, RGB(255, 255, 255), RGB(0xe5, 0x73, 0x73)); }
-    const double mark = mark_mhz();
+    const double dial = dial_mhz();
     if (now.connected) {
         set_text(rig_lbl_, "Radio " + u::fmt("%.5f", now.mhz) + " MHz  " + now.mode + (now.error.empty() ? "" : "    " + now.error));
-        if (GetFocus() != fld_["freq"]) set_text(fld_["freq"], u::fmt("%.5f", mark));
+        if (GetFocus() != fld_["freq"]) set_text(fld_["freq"], u::fmt("%.5f", dial));
     } else set_text(rig_lbl_, !now.on ? "No radio control: Freq is what you type" : now.error.empty() ? "Connecting to the radio..." : now.error);
 
     const Tones t = engine.heard_tones();
@@ -445,7 +445,7 @@ void App::slow_tick() {
     if (o.net) last_told_.clear();
     const double at = u::mono_seconds();
     if (waiting && at - last_retry_ > 20) { last_retry_ = at; hand_over_waiting(); }
-    if (o.udp_on && at - last_status_ > 5) { last_status_ = at; olb.status(mark, u::upper(u::trim(text(fld_["call"]))), sending); }
+    if (o.udp_on && at - last_status_ > 5) { last_status_ = at; olb.status(dial, u::upper(u::trim(text(fld_["call"]))), sending); }
     if (!c.key.empty() && !contest_log_.empty() && contest_log_ != contest_log(c, u::to_epoch(u::utc_now()))) contest_changed();   // the next session began
     if (at > status_until_ && status_until_ > 0 && !sending) {
         status_until_ = 0;
@@ -648,7 +648,7 @@ void App::call_typed() {
     const Str call = u::upper(u::trim(text(fld_["call"])));
     if (call.size() >= 3 && time_on_.empty()) time_on_ = u::utc_str("%Y%m%d%H%M%S");
     if (call.empty()) time_on_.clear();
-    set_text(dupe_, call.size() < 3 ? Str() : dupe(call, freq_to_band(u::fmt("%.6f", mark_mhz()))));
+    set_text(dupe_, call.size() < 3 ? Str() : dupe(call, freq_to_band(u::fmt("%.6f", dial_mhz()))));
     if (call == last_call_) return;
     last_call_ = call;
     prev_.set_rows({});
@@ -740,7 +740,7 @@ Row App::form_row() {
     q["qso_date"] = on.substr(0, 8);
     q["time_on"] = on.substr(8);
     if (c.key.empty()) { q["qso_date_off"] = now.substr(0, 8); q["time_off"] = now.substr(8); }
-    const double f = mark_mhz();
+    const double f = dial_mhz();
     if (f > 0) q["freq"] = u::fmt("%.6f", f);
     q["band"] = f > 0 ? freq_to_band(f) : Str();
     q["mode"] = "RTTY";

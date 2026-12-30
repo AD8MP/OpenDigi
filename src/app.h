@@ -73,8 +73,9 @@ private:
     void tune_sound(double middle);
     void find_signal(double about, double reach);
     void net_radio();                            // moves the radio so that the signal is at the usual tones
+    double dial_mhz();                           // what the radio shows, or without one the Freq box
     double mark_mhz();                           // where the mark is on the band
-    void tune_radio(double mark_mhz);
+    void tune_radio(double dial_mhz);
     void radio_mode();
     // sending
     void press(int i);
