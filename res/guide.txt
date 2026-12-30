@@ -13,7 +13,7 @@ The dark picture shows the band as the radio hears it: 300 to 3300 Hz of sound, 
 - *Find signal* (Ctrl+F) looks for the strongest signal near the present one.
 - *AFC* follows a signal that drifts or that you clicked a little beside.
 - The *Squelch* dial: turned further up it shows less noise, but also misses weak stations.
-- The *Sound* bar is green when the level is right. Yellow means almost nothing comes in, red means too much. Turn the *Input* dial below it: it moves the recording level that Windows has for the radio, so other programs that hear the radio notice it too. When Windows has no level for that input, only OpenRTTY itself hears the radio softer.
+- The *Sound* bar is green when the level is right. Yellow means almost nothing comes in, red means too much. Turn the *Input* dial below it: from no sound at 0 % to the full sound at 100 %. It moves the recording level that Windows has for the radio, so other programs that hear the radio notice it too, and OpenRTTY turns its own sound down with it, because the lowest level of Windows is often not silent.
 - *Tune radio to signal* (Ctrl+N) moves the radio so that the signal is at the usual tones, where the radio's narrow filters are.
 
 ## Nothing readable comes in

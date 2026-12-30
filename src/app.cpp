@@ -18,6 +18,7 @@ void App::start() {
     const Settings was = store.all();
     middle_ = store.get("middle").empty() ? 2125 + store.num("shift") / 2.0 : store.num("middle");
     tx_middle_ = middle_;
+    input_kept();                                            // before anything looks at the dials
     fill_macros();
     contest_changed();
     show_menu_state();
@@ -74,8 +75,8 @@ void App::settings_changed(const Settings& was) {
     if (changed({"sound_in"})) {
         in_level_.reset();
         in_tried_ = 0;
-        if (!was.empty()) store.set("in_gain", "");          // that was for the other one
-        engine.input_gain(store.get("in_gain").empty() ? 1 : store.num("in_gain") / 100.0);
+        if (!was.empty()) store.set({{"in_gain", ""}, {"in_win", ""}});   // that was for the other one
+        input_kept();
     }
     if (changed({"sound_in", "baud", "shift", "ita2", "usos_rx"})) engine.listen(now, u::get(now, "sound_in"));
     if (changed({"olb_on", "olb_addr", "olb_port", "net_on", "net_host", "net_code", "station_callsign", "my_gridsquare"})) {
@@ -335,7 +336,10 @@ void App::show_dials() {
         in_level_ = std::make_unique<snd::Output>(store.get("sound_in"));
         v = in_level_->volume();
     }
-    if (v >= 0 && !store.get("in_gain").empty()) v = store.num("in_gain");
+    if (v >= 0 && !in_dial_.held()) {
+        if (v != in_win_) input_set(v, v, true);             // moved in Windows, or by another program
+        v = in_set_;
+    }
     in_dial_.show(std::max(v, 0), v >= 0);
     set_text(sq_lbl_, "Squelch\n" + std::to_string(sq_dial_.value()) + " %");
     set_text(in_lbl_, "Input\n" + (v < 0 ? Str("--") : std::to_string(in_dial_.value()) + " %"));
@@ -355,19 +359,23 @@ void App::squelch_turned(bool done) {
     set_text(sq_lbl_, "Squelch\n" + std::to_string(sq_dial_.value()) + " %");
     if (done) try { store.set("squelch", std::to_string(sq_dial_.value())); } catch (std::exception& e) { error(this, e.what()); }
 }
+void App::input_kept() {
+    in_win_ = store.get("in_win").empty() ? -1 : store.num("in_win");
+    in_set_ = store.num("in_gain");
+    engine.input_gain(in_win_ < 0 ? 1 : in_set_ * in_set_ / 10000.0);
+}
 void App::input_turned(int v, bool done) {
     if (!in_level_) return;
-    Str own = store.get("in_gain");
-    if (own.empty()) {
-        const int before = in_level_->volume();
-        in_level_->volume(v);
-        if (in_level_->volume() == before && std::abs(before - v) > 5) own = "100";   // Windows has no level for this input: OpenRTTY makes one of its own
-    }
-    if (!own.empty()) {
-        engine.input_gain(v / 100.0);
-        if (done || store.get("in_gain").empty()) try { store.set("in_gain", std::to_string(v)); } catch (std::exception& e) { error(this, e.what()); }
-    }
+    in_level_->volume(v);
+    input_set(v, in_level_->volume(), done);
     set_text(in_lbl_, "Input\n" + std::to_string(v) + " %");
+}
+// The lowest level of Windows is seldom silence, and some inputs have no level at all: OpenRTTY turns the sound down as well, to nothing at 0.
+void App::input_set(int dial, int windows, bool keep) {
+    in_set_ = dial;
+    in_win_ = windows;
+    engine.input_gain(dial * dial / 10000.0);                // squared, as the ear and the meter count in dB
+    if (keep) try { store.set({{"in_gain", std::to_string(dial)}, {"in_win", std::to_string(windows)}}); } catch (std::exception& e) { error(this, e.what()); }
 }
 
 void App::slow_tick() {

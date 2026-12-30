@@ -4,6 +4,7 @@ Rules: a new feature adds 1 to the middle number and resets the last; an update 
 
 | Version | Date | Kind | Change |
 |---|---|---|---|
+| 1.4.2 | 2026-12-30 | Fix | The Input dial goes from no sound at 0 % to the full sound at 100 %. Before, it only moved the recording level of Windows, whose lowest level is often not silent |
 | 1.4.1 | 2026-12-30 | Update | Squelch is a dial too, at the right of Input |
 | 1.4.0 | 2026-12-30 | Feature | Two dials under Sound on the main window: Output, the sending level, and Input, the recording level of the radio in Windows |
 | 1.3.0 | 2026-12-30 | Feature | The program's icon is made from the picture of the start. The version is beside the name in the title. Settings > Sound has Test on the air, with a level that can be moved while it sends. A power for RTTY: the radio's own power is read, and put back when OpenRTTY closes |

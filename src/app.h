@@ -56,6 +56,8 @@ private:
     void squelch_turned(bool done);
     void output_turned(int v, bool done);
     void input_turned(int v, bool done);
+    void input_kept();
+    void input_set(int dial, int windows, bool keep);
     void received(char c, bool own);
     void word_done();
     void clicked_word(LPARAM at);
@@ -111,6 +113,7 @@ private:
     HWND out_lbl_ = nullptr, in_lbl_ = nullptr;
     std::unique_ptr<snd::Output> in_level_;
     double in_tried_ = 0;
+    int in_set_ = 100, in_win_ = -1;                         // the dial, and what Windows made of it
     int out_save_ = 0;
     PaintBox fall_, cross_box_, meter_;
     ui::ListView log_, prev_;

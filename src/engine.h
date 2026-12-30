@@ -23,7 +23,7 @@ public:
     std::vector<std::vector<float>> take_rows();              // of the spectrum
     std::vector<rtty::Decoder::Cross> cross();
     double find(double about, double shift, double reach);     // the middle of a signal
-    void input_gain(double g) { gain_ = g; }                  // for an input whose level Windows cannot set
+    void input_gain(double g) { gain_ = g; }                  // 0 to 1, after what Windows does
     double level() const { return level_; }                   // loudest, 0 to 1
     double quality() const { return quality_; }
     bool receiving() const { return receiving_; }
