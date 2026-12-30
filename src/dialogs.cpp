@@ -244,11 +244,20 @@ private:
         v_["olb_dir"] = edit(u::get(s_, "olb_dir"));
         f->add(v_["olb_dir"], 0, 0, S(300), edit_h(), EW);
         f->add(button("Browse...", [this]() { const Str d = pick_folder(this, "The folder of OpenLogBook", text(v_["olb_dir"])); if (!d.empty()) { set_text(v_["olb_dir"], d); show_lookups(); } }), 0, 1, button_w("Browse..."), button_h(), W_);
-        hint(this, g, 3, 1, "Empty: the folder OpenLogBook beside the folder of OpenRTTY. Its accounts, offline callbook, log and country list are read there, never changed.", 2);
+        hint(this, g, 3, 1, "Empty: found by itself, beside the folder of OpenRTTY or where its setup program put it. Its accounts, offline callbook, log and country list are read there, never changed.", 2);
+        tick(g, 5, "book_on", "Without OpenLogBook: download the callbook and the country list, and renew them each week");
+        Grid* k = g->add_grid(6, 1, EW, 1, 1, {0, 0, 0, S(4)});
+        k->hgap = S(8);
+        k->col_weight(1, 1);
+        book_btn_ = button("Update now", [this]() { app_->update_book(true); show_book(); });
+        k->add(book_btn_, 0, 0, button_w("Update now"), button_h(), W_);
+        book_lbl_ = label("", f_small, SS_NOPREFIX);
+        k->add(book_lbl_, 0, 1, S(480), line_h(f_small) * 2 + S(4), EW);
+        set_timer(500, [this]() { show_book(); });
         about_ = label("Looking...", f_small, SS_NOPREFIX);
         color(about_, RGB(0x1a, 0x5a, 0x8a));
         g->add(about_, 4, 1, S(600), line_h(f_small) * 3 + S(4), EW);
-        Grid* a = g->add_group(group(" Accounts of your own, only when OpenLogBook has none "), 5, 0, EW, 2, 1, {0, S(4), 0, S(4)});
+        Grid* a = g->add_group(group(" Accounts of your own, only when OpenLogBook has none "), 7, 0, EW, 2, 1, {0, S(4), 0, S(4)});
         a->col_weight(1, 1);
         a->vgap = S(4);
         entry(a, 0, "qrz_user", "QRZ.com username", 24);
@@ -257,6 +266,13 @@ private:
         entry(a, 3, "hamqth_pass", "HamQTH.com password", 24, ES_PASSWORD);
         hint(this, a, 4, 1, "The passwords are kept so that only your Windows account can read them.");
         show_lookups();
+    }
+    void show_book() {
+        const bool needed = Callbook::needed(u::trim(text(v_["olb_dir"]))), runs = app_->book.running();
+        const Str doing = app_->book.doing();
+        if (runs != book_ran_) { book_ran_ = runs; show_lookups(); }
+        enable(book_btn_, needed && !runs);
+        set_text(book_lbl_, !needed ? "Not needed: OpenLogBook is on this computer, and its lists are used." : runs ? doing : Callbook::about());
     }
     void show_lookups() {
         Settings s;
@@ -443,6 +459,8 @@ private:
     bool air_ = false;                                       // the test on the air runs
     double air_until_ = 0;
     HWND air_btn_ = nullptr, percent_ = nullptr, try_ = nullptr, tried_ = nullptr, about_ = nullptr;
+    HWND book_btn_ = nullptr, book_lbl_ = nullptr;           // the callbook without OpenLogBook
+    bool book_ran_ = false;
     HWND model_ = nullptr, note_ = nullptr, result_ = nullptr, level_ = nullptr;
 };
 

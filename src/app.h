@@ -5,6 +5,7 @@
 #include "contest.h"
 #include "dial.h"
 #include "engine.h"
+#include "callbook.h"
 #include "lookup.h"
 #include "macros.h"
 #include "olb.h"
@@ -24,6 +25,8 @@ public:
     Engine engine{radio};
     Olb olb;
     Lookup lookup;
+    Callbook book;                              // without OpenLogBook
+    void update_book(bool all);
 
     void status(const Str& s, bool bad = false);
     // Settings > Sound: a signal on the air, whose level can be moved (engine.send_level). "" or why not
@@ -116,6 +119,8 @@ private:
     std::unique_ptr<snd::Output> in_level_;
     double in_tried_ = 0;
     int in_set_ = 100, in_win_ = -1;                         // the dial, and what Windows made of it
+    bool book_told_ = false;
+    double book_next_ = 0;                                   // when to look again if the callbook is old
     int dial_save_ = 0, dial_fails_ = 0;                     // the timer that saves the dials
     PaintBox fall_, cross_box_, meter_;
     ui::ListView log_, prev_;

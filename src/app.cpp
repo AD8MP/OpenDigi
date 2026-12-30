@@ -119,6 +119,10 @@ void App::settings_changed(const Settings& was) {
         olb.start(now, h);
         if (!contest_log_.empty()) olb.watch_contest(contest_log_);
     }
+    if (changed({"lookup_on", "book_on", "olb_dir"})) {
+        if (!was.empty()) book_next_ = 0;
+        if (!store.on("lookup_on") || !store.on("book_on")) book.stop();
+    }
     if (changed({"lookup_on", "olb_dir", "qrz_user", "qrz_pass", "hamqth_user", "hamqth_pass"})) {
         lookup.configure(now);
         last_call_.clear();
@@ -391,6 +395,16 @@ void App::input_set(int dial, int windows, bool keep) {
     if (keep) keep_dials({{"in_gain", std::to_string(dial)}, {"in_win", std::to_string(windows)}});
 }
 
+// The callbook and the country list, when OpenLogBook with its own is not on this computer: once a week, as OpenLogBook does it
+void App::update_book(bool all) {
+    book_next_ = u::mono_seconds() + 3600;                   // after a failure, too
+    book.update(all, [this]() { lookup.configure(store.all()); }, [this, all](const Str& good, const Str& bad) {
+        const bool told = std::exchange(book_told_, !bad.empty());   // a station without internet hears it once, not every hour
+        if (!bad.empty()) { if (all || !told) status("Not downloaded, and tried again every hour: " + bad, true); }
+        else if (!good.empty()) status("Downloaded for the callsign lookup: " + good + ".");
+    });
+}
+
 void App::slow_tick() {
     show_dials();
     const RadioState now = radio.state();
@@ -438,6 +452,12 @@ void App::slow_tick() {
         uncolor(status_);
         const Str p = radio.line_problem();
         set_text(status_, !p.empty() ? p : engine.receiving() ? "Receiving." : "Ready");
+    }
+    if (status_until_ == 0 && book.running()) { const Str t = book.doing(); if (!t.empty()) set_text(status_, t); }
+    if (!book_next_) book_next_ = at + 10;
+    if (at > book_next_ && !book.running()) {
+        book_next_ = at + 3600;
+        if (store.on("lookup_on") && store.on("book_on") && Callbook::needed(store.get("olb_dir"))) update_book(false);
     }
 }
 

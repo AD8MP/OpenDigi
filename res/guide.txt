@@ -73,7 +73,11 @@ An ordinary contact goes like this. K1ABC calls:
 ## Who is it?
 When you enter a callsign, OpenRTTY looks the station up. It uses the lookups of OpenLogBook in the order you chose there (*Tools > Lookup methods*): QRZ.com, HamQTH.com, the offline callbook, your log and the country list. Name, state, CQ zone and grid are filled in when they are empty. Below the buttons you see who and where the station is, how far, and where to turn the antenna.
 In a contest the state, the zone and a name that belongs to the exchange are only shown. Log what you hear.
-OpenLogBook need not run for this. OpenRTTY reads its folder, also the accounts for QRZ.com and HamQTH.com, and changes nothing there. *Settings > Lookup* shows what was found. Without OpenLogBook you can enter your own accounts there.
+OpenLogBook need not run for this. OpenRTTY reads its folder, also the accounts for QRZ.com and HamQTH.com, and changes nothing there. *Settings > Lookup* shows what was found.
+
+## Without OpenLogBook
+When OpenLogBook is not on this computer, OpenRTTY downloads the lists itself, soon after the start: the callsigns of the USA (FCC, about 190 MB) and Canada (ISED), and the country list of country-files.com. It renews them once a week, as OpenLogBook does, and keeps them in `callbook.db` in its data folder. The line at the bottom shows how far it is, and you can go on working. *Settings > Lookup* has a tick to turn this off, and *Update now*. Once OpenLogBook is there, its lists are used and nothing is downloaded.
+Your own accounts for QRZ.com and HamQTH.com can be entered there, too.
 
 # Contests
 Choose the contest in the *Contest* menu. The form then asks for what the other station sends, and the messages have what you send.

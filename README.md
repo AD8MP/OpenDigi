@@ -29,14 +29,14 @@ External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While 
 - Sends sound (AFSK) with little splatter outside the signal, or FSK over the DTR or RTS line of a COM port
 - Direct CAT for the Icom, Kenwood, Yaesu, Elecraft and other radios OpenLogBook knows, and flrig and rigctld
 - LSB-D or USB-D for sound; a radio in LSB or USB goes to its data mode for each message and back
-- Looks up each new callsign: QRZ.com, HamQTH.com, and OpenLogBook's offline callbook, log and country list
+- Looks up each new callsign: QRZ.com, HamQTH.com, and OpenLogBook's offline callbook, log and country list. Without OpenLogBook it downloads the callbook (FCC USA, ISED Canada) and the country list (country-files.com) itself
 - Three sets of twelve messages, on F1 to F12; typing ahead; a click on a word fills the form
 - Contests: ARRL RTTY Roundup, NAQP RTTY, Weekly RTTY Test, CQ WW RTTY, CQ WPX RTTY, and two free forms for others
 - Exports ADIF and Cabrillo
 - A time limit for one transmission. Esc stops at once
 
 ## Your files
-Settings and contacts are in the folder `data` beside `openrtty.exe`: `settings.json` and `contacts.jsonl`. Copy that folder to make a backup. It is never put in the source repository.
+Settings and contacts are in the folder `data` beside `openrtty.exe`: `settings.json` and `contacts.jsonl`. Without OpenLogBook the downloaded `callbook.db` is there too. Copy that folder to make a backup. It is never put in the source repository.
 
 ## Build
 Windows: install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`) and run `build.bat`. Linux: `apt install mingw-w64`, then `./build.sh`.

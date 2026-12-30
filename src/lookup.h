@@ -1,5 +1,6 @@
 // Who is it? The lookups of OpenLogBook, in the order chosen there (Tools > Lookup methods): QRZ.com, HamQTH.com, its offline callbook
-// (FCC, ISED), your log and the country list. OpenLogBook's data folder is only read; OpenLogBook need not run.
+// (FCC, ISED), your log and the country list. OpenLogBook's data folder is only read; OpenLogBook need not run. Without OpenLogBook the
+// callbook and the country list are OpenRTTY's own (callbook.h).
 #pragma once
 #include "shared/util.h"
 #include <memory>
@@ -10,7 +11,7 @@ std::vector<LookupMethod> lookup_methods(const std::map<Str, Str>& settings);
 Str lookup_method_title(const Str& key);
 
 struct LookupSetup {                                 // what is there to look in
-    bool folder = false, qrz = false, hamqth = false, callbook = false, log = false, cty = false;
+    bool folder = false, qrz = false, hamqth = false, callbook = false, log = false, cty = false, own = true;   // own: the callbook is not OpenLogBook's
     Str problem;
     StrVec order;                                    // the methods that are used, as titles
     Str about() const;                               // in words

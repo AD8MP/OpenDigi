@@ -4,6 +4,7 @@ Rules: a new feature adds 1 to the middle number and resets the last; an update 
 
 | Version | Date | Kind | Change |
 |---|---|---|---|
+| 1.5.0 | 2026-12-30 | Feature | Without OpenLogBook on the computer, OpenRTTY downloads the callbook of the USA and Canada and the country list itself, from where OpenLogBook gets them, and renews them once a week. Settings > Lookup turns it off or updates at once. An OpenLogBook put elsewhere by its setup program is found |
 | 1.4.3 | 2026-12-30 | Fix | The dials are saved once, a second after they stand still, and not at every turn. When another program holds the settings or the contacts for a moment, OpenRTTY tries again by itself before it shows a message, and the message has the reason that Windows gives |
 | 1.4.2 | 2026-12-30 | Fix | The Input dial goes from no sound at 0 % to the full sound at 100 %. Before, it only moved the recording level of Windows, whose lowest level is often not silent |
 | 1.4.1 | 2026-12-30 | Update | Squelch is a dial too, at the right of Input |
@@ -13,4 +14,4 @@ Rules: a new feature adds 1 to the middle number and resets the last; an update 
 | 1.1.0 | 2026-12-30 | Feature, fix | Fixed: sound (AFSK) stopped after half a second while the radio stayed on the air. F1 to F12 write their message in the transmit box, and it goes out from there. LSB-D or USB-D for sound; a radio in LSB or USB goes to its data mode for a message and back, as with OpenLogBook's Voice Key; a message when the radio does not take its sound from USB, and a menu item that sets it. A test of the sound output. Callsign lookup with the methods of OpenLogBook. The words External Logging, as in OpenLogBook |
 | 1.0.0 | 2026-12-30 | Start | First program: receives and sends RTTY by sound or FSK, radio control, messages, contests, contacts into OpenLogBook |
 
-Files in `src/shared` come from OpenLogBook 2.1.10. Changed there: other names for the program, its test variables and its window classes; the RTS and DTR lines of a serial port can be set (`Port::line`); equal columns with gaps between them (`Grid`); `Stream` in `sound.h` never keeps sound back; `Output` in `sound.h` measures an output. `src/lookup.cpp` has the lookups of OpenLogBook 2.1.11 (`qrz.cpp`, `datasources.cpp`).
+Files in `src/shared` come from OpenLogBook 2.1.10. Changed there: other names for the program, its test variables and its window classes; the RTS and DTR lines of a serial port can be set (`Port::line`); equal columns with gaps between them (`Grid`); `Stream` in `sound.h` never keeps sound back; `Output` in `sound.h` measures an output. `src/lookup.cpp` and `src/callbook.cpp` have the lookups and the imports of OpenLogBook 2.1.11 (`qrz.cpp`, `datasources.cpp`), and `src/shared/unzip.cpp` its zip reader.

@@ -1,6 +1,8 @@
 // The lookups. From OpenLogBook: qrz.cpp (QRZ.com, HamQTH.com, the order, what is known of a station) and datasources.cpp (the country list).
 #include "lookup.h"
 #include "store.h"
+#include "callbook.h"
+#include "sqlite.h"
 #include "shared/bands.h"
 #include "shared/net.h"
 #include <windows.h>
@@ -12,73 +14,7 @@
 #include <regex>
 #include <stdexcept>
 
-// ---------------------------------------------------------------- SQLite, read only. Windows 10 and 11 have it as winsqlite3.dll;
-// otherwise the one beside OpenLogBook is used
 namespace {
-struct Sqlite {
-    int (*open)(const char*, void**, int, const char*) = nullptr;
-    int (*close)(void*) = nullptr;
-    int (*wait)(void*, int) = nullptr;
-    int (*prepare)(void*, const char*, int, void**, const char**) = nullptr;
-    int (*bind)(void*, int, const char*, int, void (*)(void*)) = nullptr;
-    int (*step)(void*) = nullptr;
-    int (*finish)(void*) = nullptr;
-    int (*columns)(void*) = nullptr;
-    const char* (*name)(void*, int) = nullptr;
-    const unsigned char* (*text)(void*, int) = nullptr;
-    const char* (*error)(void*) = nullptr;
-    bool ready = false;
-    bool load(HMODULE m) {
-        if (!m) return false;
-        auto get = [&](auto& f, const char* n) { f = reinterpret_cast<std::decay_t<decltype(f)>>(reinterpret_cast<void*>(GetProcAddress(m, n))); return f != nullptr; };
-        return ready = get(open, "sqlite3_open_v2") && get(close, "sqlite3_close") && get(wait, "sqlite3_busy_timeout") && get(prepare, "sqlite3_prepare_v2") &&
-                       get(bind, "sqlite3_bind_text") && get(step, "sqlite3_step") && get(finish, "sqlite3_finalize") && get(columns, "sqlite3_column_count") &&
-                       get(name, "sqlite3_column_name") && get(text, "sqlite3_column_text") && get(error, "sqlite3_errmsg");
-    }
-};
-Sqlite& sqlite(const Str& folder) {
-    static std::mutex mx;
-    static Sqlite s;
-    std::lock_guard<std::mutex> g(mx);
-    if (!s.ready) s.load(LoadLibraryExW(L"winsqlite3.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32));
-    if (!s.ready && !folder.empty()) s.load(LoadLibraryExW(u::W(u::path_join(u::dirname(folder), "libsqlite3-0.dll")).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH));
-    return s;
-}
-class Db {
-public:
-    Db(const Str& folder, const Str& file) : s_(sqlite(folder)) {
-        if (!s_.ready) throw std::runtime_error("Windows has no winsqlite3.dll to read OpenLogBook's data with");
-        const int READONLY = 1;
-        if (s_.open(u::path_join(folder, file).c_str(), &db_, READONLY, nullptr)) {
-            const Str e = db_ ? s_.error(db_) : "no memory";
-            if (db_) s_.close(db_);
-            throw std::runtime_error(file + " could not be opened: " + e);
-        }
-        s_.wait(db_, 3000);
-    }
-    ~Db() { s_.close(db_); }
-    Db(const Db&) = delete;
-    Db& operator=(const Db&) = delete;
-    std::vector<Row> query(const Str& sql, const StrVec& p = {}) {
-        void* st = nullptr;
-        if (s_.prepare(db_, sql.c_str(), -1, &st, nullptr)) throw std::runtime_error(s_.error(db_));
-        for (size_t i = 0; i < p.size(); i++) s_.bind(st, (int)i + 1, p[i].c_str(), (int)p[i].size(), nullptr);
-        std::vector<Row> out;
-        int r;
-        while ((r = s_.step(st)) == 100) {
-            Row x;
-            for (int i = 0; i < s_.columns(st); i++) { auto* t = s_.text(st, i); x[s_.name(st, i)] = t ? (const char*)t : ""; }
-            out.push_back(std::move(x));
-        }
-        const Str e = r == 101 ? Str() : Str(s_.error(db_));
-        s_.finish(st);
-        if (!e.empty()) throw std::runtime_error(e);
-        return out;
-    }
-private:
-    Sqlite& s_;
-    void* db_ = nullptr;
-};
 struct QRZError : std::runtime_error { using std::runtime_error::runtime_error; };
 
 // ---------------------------------------------------------------- the country list
@@ -464,7 +400,7 @@ Str lookup_method_title(const Str& key) {
 struct LookupWork {
     std::mutex mx;
     std::map<Str, Str> own;                          // the settings of OpenRTTY
-    Str dir, problem, accounts = "?";
+    Str dir, book, problem, accounts = "?";        // OpenLogBook's data; where callbook.db is: there, or OpenRTTY's own
     std::vector<LookupMethod> methods;
     std::shared_ptr<QRZLookup> qrz;
     std::shared_ptr<HamQTHLookup> hamqth;
@@ -481,6 +417,7 @@ struct LookupWork {
 void LookupWork::refresh() {
     problem.clear();
     dir = Lookup::folder(u::get(own, "olb_dir"));
+    book = has("callbook.db") ? dir : Callbook::there() ? u::data_dir() : Str();
     std::map<Str, Str> s;
     if (has("config.db")) {
         try { s = Lookup::olb_settings(dir, {"qrz_user", "qrz_password", "qrz_enabled", "hamqth_user", "hamqth_password", "lookup_methods", "lookup_order"}); }
@@ -503,13 +440,13 @@ void LookupWork::refresh() {
         qrz = qu.empty() || qp.empty() ? nullptr : std::make_shared<QRZLookup>(qu, qp);
         hamqth = hu.empty() || hp.empty() ? nullptr : std::make_shared<HamQTHLookup>(hu, hp);
     }
-    if (!has("callbook.db")) { resolver.reset(); return; }
+    if (book.empty()) { resolver.reset(); return; }
     if (!resolver || std::abs(u::to_epoch(u::utc_now()) - cty_time) > 6 * 3600) {
         try {
-            Db db(dir, "callbook.db");
+            Db db(book, "callbook.db");
             resolver = std::make_unique<CountryResolver>(db);
             cty_time = u::to_epoch(u::utc_now());
-        } catch (std::exception& e) { problem = Str("OpenLogBook's country list could not be read: ") + e.what(); }
+        } catch (std::exception& e) { problem = Str("The country list could not be read: ") + e.what(); }
     }
 }
 // Your log: the newest details from earlier contacts, here and in OpenLogBook (the grid only from the same call, not a portable one)
@@ -531,8 +468,8 @@ std::optional<Row> LookupWork::from_log(const Str& call, const std::vector<Row>&
     return out;
 }
 std::optional<Row> LookupWork::offline(const Str& call) {
-    if (!has("callbook.db")) return std::nullopt;
-    auto r = Db(dir, "callbook.db").query("SELECT * FROM callbook WHERE call=?", {base_call(call)});
+    if (book.empty()) return std::nullopt;
+    auto r = Db(book, "callbook.db").query("SELECT * FROM callbook WHERE call=?", {base_call(call)});
     if (r.empty()) return std::nullopt;
     Row& x = r[0];
     Row o;
@@ -685,15 +622,16 @@ LookupSetup Lookup::setup() {
     s.hamqth = (bool)w->hamqth;
     s.cty = w->resolver && w->resolver->loaded();
     s.log = w->has("log.db");
+    s.own = !w->has("callbook.db");
     s.problem = w->problem;
-    try { s.callbook = w->has("callbook.db") && !Db(w->dir, "callbook.db").query("SELECT call FROM callbook LIMIT 1").empty(); }
+    try { s.callbook = !w->book.empty() && !Db(w->book, "callbook.db").query("SELECT call FROM callbook LIMIT 1").empty(); }
     catch (std::exception& e) { if (s.problem.empty()) s.problem = e.what(); }
     for (auto& m : w->methods)
         if (m.on && (m.key == "qrz" ? s.qrz : m.key == "hamqth" ? s.hamqth : m.key == "callbook" ? s.callbook : m.key == "cty" ? s.cty : true)) s.order.push_back(lookup_method_title(m.key));
     return s;
 }
 Str LookupSetup::about() const {
-    Str t = folder ? Str() : Str("OpenLogBook's data were not found. ");
+    Str t = folder ? Str() : Str("OpenLogBook was not found on this computer. ");
     if (!problem.empty()) t += problem + ". ";
     return t + "Asked in this order: " + u::join(order, ", ") + ".";
 }
@@ -701,6 +639,12 @@ Str Lookup::folder(const Str& chosen) {              // the folder of the progra
     StrVec v;
     if (!chosen.empty()) v = {chosen, u::path_join(chosen, "data")};
     else v = {u::path_join(u::path_join(u::dirname(u::app_dir()), "OpenLogBook"), "data")};
+    if (chosen.empty()) {                            // or where its setup program put it
+        wchar_t b[1024];
+        DWORD n = sizeof b;
+        if (!RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenLogBook", L"InstallLocation", RRF_RT_REG_SZ, nullptr, b, &n) && *b)
+            v.push_back(u::path_join(u::N(b), "data"));
+    }
     for (auto& d : v) if (u::file_exists(u::path_join(d, "config.db")) || u::file_exists(u::path_join(d, "callbook.db"))) return d;
     return "";
 }
