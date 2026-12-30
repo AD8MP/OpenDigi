@@ -1,6 +1,7 @@
 #include "radio.h"
 #include "shared/rigctl.h"
 #include "shared/ui.h"
+#include <algorithm>
 #include <windows.h>
 #include <cmath>
 #include <utility>

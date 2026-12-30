@@ -1,5 +1,6 @@
 #pragma once
 #include "ui.h"
+#include <algorithm>
 #include <objidl.h>
 #include <gdiplus.h>
 

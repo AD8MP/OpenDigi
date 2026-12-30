@@ -1,5 +1,6 @@
 #include "engine.h"
 #include "shared/sound.h"
+#include <algorithm>
 #include <mmsystem.h>
 #include <utility>
 

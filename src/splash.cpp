@@ -1,6 +1,7 @@
 #include "splash.h"
 #include "shared/ui.h"
 #include "shared/util.h"
+#include <algorithm>
 #include <objidl.h>
 #include <shlwapi.h>
 #include <gdiplus.h>
