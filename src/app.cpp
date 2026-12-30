@@ -128,7 +128,7 @@ void App::settings_changed(const Settings& was) {
         last_call_.clear();
         if (!was.empty()) call_typed();
     }
-    if (changed({"shift", "reverse", "sideband"})) tune_sound(middle_);
+    if (changed({"shift", "reverse", "side_rule"})) tune_sound(middle_);
     if (changed({"contest_id", "contest_exchange", "my_state", "my_name", "my_zone", "next_nr"})) contest_changed();
     receive_options();
     show_menu_state();
@@ -160,7 +160,7 @@ void App::contest_changed() {
 }
 
 // ---------------------------------------------------------------- tones
-bool App::inverted() { return mode_inverts(rig_.connected && !rig_.mode.empty() ? rig_.mode : store.get("sideband")) != store.on("reverse"); }
+bool App::inverted() { return mode_inverts(rig_.connected && !rig_.mode.empty() ? rig_.mode : side(dial_mhz())) != store.on("reverse"); }
 Tones App::tones(double middle) {
     const double half = store.num("shift") / 2.0;
     return inverted() ? Tones{middle + half, middle - half} : Tones{middle - half, middle + half};
@@ -186,10 +186,29 @@ double App::mark_mhz() {
     if (sound_mode(rig_.mode)) return rig_.mhz + sign * mark / 1e6;
     return rig_.mhz;
 }
-void App::tune_radio(double dial) {
+// the names radios have for LSB and USB with data, as in OpenLogBook's Voice Key. Each has its other side at the same place
+static const StrVec LSBS = {"LSB-D", "LSB-D1", "DATA-L", "DATA-LSB", "PKT-L", "PKTLSB", "PSK-L", "DIGL", "D-LSB", "LSB-DATA", "LSB"},
+                    USBS = {"USB-D", "USB-D1", "DATA-U", "DATA-USB", "PKT-U", "PKTUSB", "PSK-U", "DIGU", "D-USB", "USB-DATA", "USB"};
+Str App::side(double mhz) {
+    const Str rule = store.get("side_rule");
+    return rule == "LSB" || rule == "USB" ? rule : mhz < 10 ? "LSB" : "USB";   // 40 m and longer, 30 m and shorter
+}
+Str App::same_mode(const Str& s) {
+    const StrVec &from = s == "USB" ? LSBS : USBS, &to = s == "USB" ? USBS : LSBS;
+    for (size_t i = 0; i < from.size(); i++)
+        if (from[i] == u::upper(rig_.mode)) for (auto& m : radio.modes()) if (u::upper(m) == to[i]) return m;
+    return "";
+}
+void App::tune_radio(double dial, bool preset) {
     if (!rig_.connected) { set_text(fld_["freq"], mhz_text(dial)); status("The radio is not connected: only the Freq box was changed."); return; }
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
     radio.set_freq(dial);
+    // the usual sideband of the band. One chosen on the radio stays as long as the band does
+    if (store.get("method") == "fsk" || store.get("side_rule") != "BAND" || (!preset && freq_to_band(dial) == freq_to_band(rig_.mhz))) return;
+    const Str m = same_mode(side(dial));
+    if (m.empty()) return;                                   // it is on that side, or in CW, FM ...
+    radio.set_mode(m);
+    radio.set_freq(dial);                                    // some radios move it with the mode
 }
 void App::net_radio() {
     if (!rig_.connected) { status("The radio is not connected.", true); return; }
@@ -199,17 +218,16 @@ void App::net_radio() {
     const bool up = fsk_mode(rig_.mode) && inverted();
     tune_sound(2125 + store.num("shift") / 2.0 * (up ? -1 : 1));
     const double t = engine.heard_tones().mark, sign = mode_inverts(rig_.mode) ? 1 : -1;
-    tune_radio(at - sign * (fsk_mode(rig_.mode) ? t - 2125 : t) / 1e6);   // the signal stays, so the dial moves
+    if (engine.sending()) { status("The radio is transmitting.", true); return; }
+    radio.set_freq(at - sign * (fsk_mode(rig_.mode) ? t - 2125 : t) / 1e6);   // the signal stays, so the dial moves
 }
 void App::radio_mode() {
     if (!rig_.connected) { status("The radio is not connected.", true); return; }
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
     const bool fsk = store.get("method") == "fsk";
-    // the names radios have for LSB and USB with data, as in OpenLogBook's Voice Key
-    static const StrVec F = {"RTTY", "FSK", "RTTY-L"}, L = {"LSB-D", "LSB-D1", "DATA-L", "DATA-LSB", "PKT-L", "PKTLSB", "PSK-L", "DIGL", "D-LSB", "LSB-DATA", "LSB"},
-                        U = {"USB-D", "USB-D1", "DATA-U", "DATA-USB", "PKT-U", "PKTUSB", "PSK-U", "DIGU", "D-USB", "USB-DATA", "USB"};
-    const Str side = store.get("sideband") == "USB" ? "USB" : "LSB";
-    for (auto& want : fsk ? F : side == "USB" ? U : L)
+    static const StrVec F = {"RTTY", "FSK", "RTTY-L"};
+    const Str way = side(rig_.mhz);
+    for (auto& want : fsk ? F : way == "USB" ? USBS : LSBS)
         for (auto& m : radio.modes()) if (u::upper(m) == want) {
             if (rig_.mode == m) { status("The radio is in " + m + "."); return; }
             // the dial stays where it is. LSB and LSB-D sound the same, so a station that is heard stays too; otherwise the usual tones
@@ -221,12 +239,12 @@ void App::radio_mode() {
             status("The radio is set to " + m + ".");
             return;
         }
-    radio.set_mode(fsk ? "RTTY" : side);
+    radio.set_mode(fsk ? "RTTY" : way);
 }
 void App::sideband(const Str& s) {
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
-    set_option("sideband", s);
-    if (store.get("method") == "fsk") status("FSK uses the radio's RTTY mode. " + s + "-D is for sound: Settings > Keying.");
+    set_option("side_rule", s);
+    if (store.get("method") == "fsk") status("FSK uses the radio's RTTY mode. The sideband is for sound: Settings > Keying.");
     else if (rig_.connected) radio_mode();
 }
 
@@ -409,9 +427,8 @@ void App::slow_tick() {
     show_dials();
     const RadioState now = radio.state();
     const bool sending = engine.sending();
-    const bool new_state = now.connected != rig_.connected || now.mode != rig_.mode;
     rig_ = now;
-    if (new_state && was_inverted_ != inverted()) tune_sound(middle_);
+    if (was_inverted_ != inverted()) tune_sound(middle_);
     // the lamp and the line of the radio, as in OpenLogBook
     if (sending) { set_text(lamp_, " TX "); color(lamp_, RGB(255, 255, 255), RGB(0xc6, 0x28, 0x28)); }
     else if (!now.on) { set_text(lamp_, " RIG OFF "); color(lamp_, RGB(255, 255, 255), RGB(0x9e, 0x9e, 0x9e)); }
@@ -878,7 +895,7 @@ bool App::pre_translate(MSG& m) {
     if (ctrl && !alt && vk == 'N') { net_radio(); return true; }
     if (vk == VK_RETURN && m.hwnd != txbox_) {
         if (m.hwnd == fld_["freq"]) {
-            if (auto f = u::to_double(text(fld_["freq"]))) { double x = *f; if (x > 1000) x /= 1000; SetFocus(fld_["call"]); tune_radio(x); }
+            if (auto f = u::to_double(text(fld_["freq"]))) { double x = *f; if (x > 1000) x /= 1000; SetFocus(fld_["call"]); tune_radio(x, false); }
             return true;
         }
         for (auto& [k, h] : fld_) if (h == m.hwnd) { log_contact(); return true; }

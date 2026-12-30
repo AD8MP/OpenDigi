@@ -75,7 +75,7 @@ private:
     void net_radio();                            // moves the radio so that the signal is at the usual tones
     double dial_mhz();                           // what the radio shows, or without one the Freq box
     double mark_mhz();                           // where the mark is on the band
-    void tune_radio(double dial_mhz);
+    void tune_radio(double dial_mhz, bool preset);
     void radio_mode();
     // sending
     void press(int i);
@@ -98,7 +98,9 @@ private:
     void look_up();                              // who it is, as OpenLogBook does
     void looked_up(const Str& call, const Row& r, const StrVec& errors);
     void forget_station();                       // what the lookup filled in
-    void sideband(const Str& s);                 // LSB-D or USB-D
+    void sideband(const Str& s);                 // the rule: BAND, LSB or USB
+    Str side(double mhz);                        // LSB or USB, for sound on this frequency
+    Str same_mode(const Str& side);              // the radio's mode on that side: LSB-D for USB-D, LSB for USB. "": none
     Str dupe(const Str& call, const Str& band);
     std::vector<Row> contest_contacts();
     void hand_over(const Row& q);                // to OpenLogBook

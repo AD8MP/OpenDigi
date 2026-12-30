@@ -58,12 +58,13 @@ void App::build_menu() {
     item(m, 332, "Send a steady tone for 15 seconds, to set the level", [this]() { toggle_tune(); });
     m = sub("Radio");
     item(m, 340, "Put the radio in the mode for RTTY", [this]() { radio_mode(); });
-    item(m, 343, "Sound in LSB-D (the usual one)", [this]() { sideband("LSB"); });
-    item(m, 344, "Sound in USB-D", [this]() { sideband("USB"); });
+    item(m, 346, "Sideband by the band: LSB on 40 m and longer, USB on 30 m and shorter", [this]() { sideband("BAND"); });
+    item(m, 347, "Always LSB-D", [this]() { sideband("LSB"); });
+    item(m, 348, "Always USB-D", [this]() { sideband("USB"); });
     line(m);
     item(m, 341, "Bring the signal to the usual tones (tunes the radio)\tCtrl+N", [this]() { net_radio(); });
     k = in(m, "Go to the RTTY part of a band");
-    for (auto& p : PLACES) { const double f = p.dial; item(k, p.id, p.text, [this, f]() { tune_radio(f); }); }
+    for (auto& p : PLACES) { const double f = p.dial; item(k, p.id, p.text, [this, f]() { tune_radio(f, true); }); }
     line(m);
     item(m, 345, "Set the radio to take data sound from USB", [this]() {
         if (engine.sending()) { status("The radio is transmitting.", true); return; }
@@ -99,7 +100,7 @@ void App::show_menu_state() {
     for (auto& [name, x] : color_schemes()) tick(id++, store.get("color_scheme") == name);
     tick(130, store.on("night"));
     tick(251, store.on("fkeys_send"));
-    CheckMenuRadioItem(menu_, 343, 344, store.get("sideband") == "USB" ? 344 : 343, MF_BYCOMMAND);
+    CheckMenuRadioItem(menu_, 346, 348, store.get("side_rule") == "USB" ? 348 : store.get("side_rule") == "LSB" ? 347 : 346, MF_BYCOMMAND);
     id = 200;
     for (auto& c : contests()) tick(id++, store.get("contest") == c.key);
     set_check(afc_, store.on("afc"));
