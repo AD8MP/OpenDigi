@@ -5,13 +5,20 @@
 #include "store.h"
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <thread>
+
+class RigCommands;
 
 struct RadioState { bool on = false, connected = false; double mhz = 0; Str mode, error; };
 
 class Radio {
 public:
     ~Radio() { stop(); }
+    // The power: read once when the radio is there, then set to rig_power (watts); the old one comes back in stop(). `keep` saves what is
+    // needed for that ("" when it is done), so that a crash or a radio that was turned off first does not lose it. On the window's thread
+    std::function<void(const Str& kept)> keep;
+    std::function<void(const Str& said, bool bad, int watts)> power_said;
     void start(const Settings& s);               // again after the settings changed
     void stop();
     RadioState state();
@@ -32,19 +39,23 @@ public:
     Str line_problem();
 private:
     void loop(Settings s);
+    void set_power(Rig& r, const RigCommands& c);
+    bool power_back();
     std::shared_ptr<Rig> rig();
     bool line(const Str& port, bool rts, bool on);
     void queue(std::function<void(Rig&)> f);
     std::mutex mx_;
     std::condition_variable cv_;
     std::shared_ptr<Rig> rig_;
-    std::shared_ptr<class RigCommands> cmds_;
+    std::shared_ptr<RigCommands> cmds_;
     RadioState st_;
     std::vector<std::function<void(Rig&)>> todo_;
     std::map<Str, std::unique_ptr<Port>> lines_;   // ports opened only for their RTS and DTR lines
     Str lines_problem_;
     std::atomic<bool> stop_{false}, hold_{false};
     std::thread th_;
+    int power_want_ = 0;
+    Str power_was_;                              // radio|its own power|the one set here, as the radio counts it
     Str back_;                                   // the mode to go back to after sending
     int back_filter_ = 0;
     Str ptt_ = "none", ptt_port_, fsk_port_;

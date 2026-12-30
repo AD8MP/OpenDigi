@@ -81,7 +81,9 @@ public:
         interface_changed();
         keying_changed();
         relayout();
+        set_timer(100, [this]() { air_tick(); });
     }
+    ~SettingsDialog() { air_off(); }
 private:
     HWND entry(Grid* g, int r, const Str& key, const Str& title, int chars, DWORD style = 0) {
         add_label(this, g, r, 0, title);
@@ -155,26 +157,31 @@ private:
         }
         Grid* t = g->add_grid(4, 1, EW);
         t->hgap = S(6);
-        t->col_weight(3, 1);
-        try_ = button("Test", [this]() { try_sound(); });
-        t->add(try_, 0, 0, button_w("Test") + S(16), button_h(), W_);
-        t->add(button("Windows volume", []() { u::open_shell("ms-settings:apps-volume"); }), 0, 1, button_w("Windows volume"), button_h(), W_);
+        t->col_weight(4, 1);
+        try_ = button("Test sound", [this]() { try_sound(); });
+        t->add(try_, 0, 0, button_w("Test sound"), button_h(), W_);
+        air_btn_ = button("Test on the air", [this]() { test_air(); });
+        t->add(air_btn_, 0, 1, std::max(button_w("Test on the air"), button_w("Stop the test")), button_h(), W_);
+        t->add(button("Windows volume", []() { u::open_shell("ms-settings:apps-volume"); }), 0, 2, button_w("Windows volume"), button_h(), W_);
         const bool other = !olb_name_.empty() && u::get(s_, "sound_out") != olb;
-        tried_ = label(other ? "OpenLogBook's Voice Key sends to " + olb_name_ + "." : "Test plays three seconds. The radio stays on receive.", f_small);
+        tried_ = label(other ? "OpenLogBook's Voice Key sends to " + olb_name_ + "." : "Test sound: the radio stays on receive. Test on the air: it transmits, for the ALC.", f_small);
         if (!other) color(tried_, GREY);
-        t->add(tried_, 0, 3, S(330), line_h(f_small) * 2 + S(4), EW);
+        t->add(tried_, 0, 4, S(270), line_h(f_small) * 3 + S(2), EW);
         if (other) {
             HWND use = button("Use that", [this]() { set_combo(options_["sound_out"].first, olb_name_); set_text(tried_, "Press Save to keep it."); });
-            t->add(use, 0, 2, button_w("Use that"), button_h(), W_);
+            t->add(use, 0, 3, button_w("Use that"), button_h(), W_);
         }
         add_label(this, g, 5, 0, "Sending level");
         Grid* l = g->add_grid(5, 1, W_);
         level_ = make(TRACKBAR_CLASSW, "", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS);
         SendMessageW(level_, TBM_SETRANGE, TRUE, MAKELPARAM(1, 100));
         SendMessageW(level_, TBM_SETPOS, TRUE, app_->store.num("level"));
-        l->add(level_, 0, 0, S(260), button_h(), W_);
-        hint(this, g, 6, 1, "RTTY is on the air all the time while it sends. Set the radio to the power it can bear for that, often half. Then send a steady tone (Modem menu) and "
-                            "lower this level, or the radio's USB level, until the ALC meter just stops moving. Too much level makes your signal wide.", 4);
+        l->add(level_, 0, 0, S(330), button_h(), W_);
+        percent_ = label("", f_bold, SS_CENTERIMAGE);
+        l->add(percent_, 0, 1, S(60), button_h(), W_, 1, 1, {S(8), 0, 0, 0});
+        hint(this, g, 6, 1, "RTTY is on the air all the time while it sends. Set the radio to the power it can bear for that, often half (page Radio). Press Test on the air, "
+                            "best into a dummy load, watch the ALC meter of the radio, and move this level until the ALC just stops moving. It takes effect at once. "
+                            "Too much level makes your signal wide.", 4);
         choice(g, 7, "sideband", "Sideband for sound", {{"LSB-D (usual for RTTY)", "LSB"}, {"USB-D", "USB"}}, 24);
         hint(this, g, 8, 1, "Radio to RTTY puts the radio in this mode. The tones fit themselves to it, so your signal is right in both. A radio in plain LSB or USB "
                             "goes to its data mode for each message and back, as with OpenLogBook's Voice Key.", 3);
@@ -182,6 +189,38 @@ private:
     static Str voice_key() {                                 // the output OpenLogBook's Voice Key has for the radio
         const Str dir = Lookup::folder("");
         try { return u::get(Lookup::olb_settings(dir, {"voicekey_radio"}), "voicekey_radio"); } catch (std::exception&) { return ""; }
+    }
+    void test_air() {
+        if (air_) { app_->air_test_ends(); set_text(air_btn_, "Stopping..."); enable(air_btn_, false); return; }
+        const Str p = app_->air_test(chosen("sound_out"), (int)SendMessageW(level_, TBM_GETPOS, 0, 0));
+        color(tried_, ink(RGB(0xb0, 0, 0)));
+        set_text(tried_, p.empty() ? Str("ON THE AIR. Move the level until the ALC just stops moving.") : p);
+        if (!p.empty()) return;
+        air_ = true;
+        air_until_ = u::mono_seconds() + 45;
+        set_text(air_btn_, "Stop the test");
+        enable(try_, false);
+    }
+    void air_tick() {
+        const int v = (int)SendMessageW(level_, TBM_GETPOS, 0, 0);
+        set_text(percent_, std::to_string(v) + " %");
+        if (!air_) return;
+        app_->engine.send_level(v);
+        if (u::mono_seconds() > air_until_) { air_until_ = 1e18; app_->air_test_ends(); }
+        if (app_->engine.note_bad() && !app_->tx_note.empty()) set_text(tried_, app_->tx_note);
+        if (!app_->off_air()) return;
+        air_ = false;
+        set_text(air_btn_, "Test on the air");
+        enable(air_btn_, true);
+        enable(try_, true);
+        if (app_->tx_problem.empty()) uncolor(tried_);
+        set_text(tried_, app_->tx_problem.empty() ? u::fmt("Off the air. Press Save to keep the level of %d %%.", v) : app_->tx_problem);
+    }
+    void air_off() {
+        if (!air_) return;
+        app_->engine.stop_send();
+        app_->engine.wait_sent();
+        air_ = false;
     }
     void try_sound() {
         const Settings s = taken();
@@ -261,7 +300,10 @@ private:
         entry(net_, 0, "rig_host", "Host", 24);
         entry(net_, 1, "rig_port", "Port", 8, ES_NUMBER);
         choice(g, 3, "cat_poll_ms", "Read the radio every", {{"0.5 second", "500"}, {"1 second", "1000"}, {"2 seconds", "2000"}}, 14);
-        hint(this, g, 4, 0, "Only one program can have the radio's COM port. OpenLogBook leaves it to OpenRTTY while its Tools > External Logging is on.\n"
+        entry(g, 4, "rig_power", "Power for RTTY (watts)", 6, ES_NUMBER);
+        hint(this, g, 5, 1, "When OpenRTTY connects it reads the radio's power and sets this one. When OpenRTTY closes, the radio gets its own power back. "
+                            "Empty: the power is left alone.", 2);
+        hint(this, g, 6, 0, "Only one program can have the radio's COM port. OpenLogBook leaves it to OpenRTTY while its Tools > External Logging is on.\n"
                             "It then follows the frequency that OpenRTTY reads.", 3, 2);
         refresh_ports();
         model_changed(false);
@@ -349,6 +391,7 @@ private:
         return d;
     }
     void test() {
+        if (air_) return;
         Settings s = taken();
         set_text(result_, "Testing...");
         app_->radio.stop();                                  // the port can be open only once
@@ -367,6 +410,7 @@ private:
         }, done, [done](const Str& e) { done("Failed: " + e); });
     }
     void save() {
+        air_off();
         const Settings d = taken();
         auto bad = [&](int page, const Str& key, const Str& why) { pages_.select(page); relayout(); SetFocus(v_[key]); warn(this, why); };
         const Str call = u::get(d, "station_callsign"), grid = u::get(d, "my_gridsquare"), st = u::get(d, "my_state"), zone = u::get(d, "my_zone");
@@ -374,6 +418,11 @@ private:
         if (!st.empty() && !is_place(st)) return bad(0, "my_state", st + " is not a state or province of two letters. Leave it empty outside the USA and Canada.");
         if (!zone.empty() && (u::to_int(zone).value_or(0) < 1 || u::to_int(zone).value_or(0) > 40)) return bad(0, "my_zone", "CQ zones are 1 to 40.");
         if (u::get(d, "rig_type") == "cat" && u::get(d, "cat_port").empty()) return bad(2, "cat_port", "Choose the COM port of the radio.");
+        if (!u::get(d, "rig_power").empty()) {
+            const RadioDef* def = radio_by_name(u::get(d, "cat_model"));
+            const int w = (int)u::to_int(u::get(d, "rig_power")).value_or(0), top = u::get(d, "rig_type") == "cat" && def && def->max_power ? def->max_power : 200;
+            if (w < 1 || w > top) return bad(2, "rig_power", u::fmt("The power of this radio is 1 to %d watts. Leave it empty to leave the power alone.", top));
+        }
         const Str pp = u::get(d, "ptt_port").empty() ? u::get(d, "cat_port") : u::get(d, "ptt_port"), fp = u::get(d, "fsk_port").empty() ? u::get(d, "cat_port") : u::get(d, "fsk_port");
         if (u::get(d, "method") == "fsk" && u::get(d, "ptt") == u::get(d, "fsk_line") && pp == fp) return bad(3, "fsk_port", "The same line cannot put the radio on the air and send the letters. Choose RTS for one and DTR for the other.");
         if (u::get(d, "net_on") == "1" && (u::get(d, "net_code").size() != 4)) return bad(4, "net_code", "Enter the four digits that OpenLogBook shows in Network > Server.");
@@ -391,7 +440,9 @@ private:
     std::vector<HWND> ports_;
     Grid *cat_ = nullptr, *net_ = nullptr, *fsk_ = nullptr;
     Str olb_name_;                                           // the output of OpenLogBook's Voice Key
-    HWND try_ = nullptr, tried_ = nullptr, about_ = nullptr;
+    bool air_ = false;                                       // the test on the air runs
+    double air_until_ = 0;
+    HWND air_btn_ = nullptr, percent_ = nullptr, try_ = nullptr, tried_ = nullptr, about_ = nullptr;
     HWND model_ = nullptr, note_ = nullptr, result_ = nullptr, level_ = nullptr;
 };
 

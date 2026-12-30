@@ -24,6 +24,11 @@ public:
     Lookup lookup;
 
     void status(const Str& s, bool bad = false);
+    // Settings > Sound: a signal on the air, whose level can be moved (engine.send_level). "" or why not
+    Str air_test(const Str& sound_out, int level);
+    void air_test_ends();                        // with the callsign
+    bool off_air() const { return !engine.sending() && !was_sending_; }
+    Str tx_problem, tx_note;                     // of the last transmission
     void settings_changed(const Settings& was);  // starts again what needs it
     void contest_changed();
     void fill_macros();
@@ -64,6 +69,7 @@ private:
     void clear_typed();
     void transmit(const Str& text, bool stay);
     bool can_transmit();
+    Str cannot_transmit();                       // why, or ""
     void toggle_transmit();
     void toggle_tune();                          // the mark alone, to set the level
     void stop_sending();

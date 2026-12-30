@@ -104,6 +104,7 @@ bool Engine::send(const Settings& s, const Str& id, Tones t, const Out& o) {
     }
     quit_ = false;
     stay_ = o.stay;
+    send_level_ = u::to_double(u::get(s, "level")).value_or(50);
     sending_ = true;
     tx_ = std::thread([this, s, id, t]() { talk(s, id, t); });
     return true;
@@ -217,10 +218,13 @@ void Engine::talk(Settings s, Str id, Tones t) {
             while (!quit_ && u::mono_seconds() - t0 < delay) Sleep(5);
             rtty::Modulator mod(RATE, m, t.mark, t.space);
             std::vector<float> f;
-            const float gain = (float)(32000 * std::clamp(u::to_double(u::get(s, "level")).value_or(50), 1.0, 100.0) / 100);
+            auto level = [&]() { return 320 * std::clamp((double)send_level_, 1.0, 100.0); };
+            double gain = level();
             auto play = [&]() {
                 std::vector<int16_t> p(f.size());
-                for (size_t i = 0; i < f.size(); i++) p[i] = (int16_t)(f[i] * gain);
+                const double to = level(), step = f.empty() ? 0 : (to - gain) / (double)f.size();   // a moved slider makes no click
+                for (size_t i = 0; i < f.size(); i++) p[i] = (int16_t)(f[i] * (gain += step));
+                gain = to;
                 out.put(p.data(), p.size());
                 f.clear();
             };

@@ -10,7 +10,7 @@ using namespace ui;
 App::App() {
     store.load();
     set_theme(store.get("color_scheme"), store.on("night"));
-    create("OpenRTTY", 1240, 800, nullptr, true, false, 1000, 660);
+    create("OpenRTTY " APP_VERSION, 1240, 800, nullptr, true, false, 1000, 660);
     build_menu();
     build_ui();
 }
@@ -36,6 +36,8 @@ void App::start() {
         return true;
     };
     on_destroy = []() { PostQuitMessage(0); };
+    radio.keep = [this](const Str& kept) { try { store.set("power_was", kept); } catch (std::exception& e) { error(this, e.what()); } };
+    radio.power_said = [this](const Str& t, bool bad, int w) { status(t, bad); if (w) set_text(fld_["pwr"], std::to_string(w)); };
     settings_changed({});
     show(store.on("maximized") ? SW_SHOWMAXIMIZED : SW_SHOW);
     set_timer(40, [this]() { tick(); });
@@ -62,9 +64,10 @@ void App::settings_changed(const Settings& was) {
         for (auto& k : keys) if (was.empty() || u::get(was, k) != u::get(now, k)) return true;
         return false;
     };
-    if (changed({"rig_type", "rig_host", "rig_port", "cat_model", "cat_port", "cat_baud", "cat_civ", "cat_stopbits", "cat_dtr", "cat_rts", "cat_poll_ms", "ptt", "ptt_port", "method",
+    if (changed({"rig_type", "rig_host", "rig_port", "cat_model", "cat_port", "cat_baud", "cat_civ", "cat_stopbits", "cat_dtr", "cat_rts", "cat_poll_ms", "rig_power", "ptt", "ptt_port", "method",
                  "fsk_port", "fsk_line", "fsk_invert"})) {
-        radio.start(now);
+        radio.stop();                                        // the radio gets its own power back
+        radio.start(store.all());
         const Str p = radio.line_problem();
         if (!p.empty()) status(p, true);
     }
@@ -226,6 +229,7 @@ void App::tick() {
         if (!p.empty()) status(p, true);
         else status("Receiving.");
         engine.send_note();
+        tx_problem = p;
         if (message_ && typing_) {                           // it was broken off
             const Str t = text(txbox_);
             clear_typed();
@@ -235,7 +239,7 @@ void App::tick() {
         set_text(tx_btn_, "Transmit (Ctrl+T)");
         if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", theme.text); lines_ = 1; }
     }
-    if (sending) { const Str n = engine.send_note(); if (!n.empty()) status(n, engine.note_bad()); }
+    if (sending) { const Str n = engine.send_note(); if (!n.empty()) { status(n, engine.note_bad()); tx_note = n; } }
     if (sending != was_sending_) { was_sending_ = sending; last_status_ = 0; slow_tick(); }
     if (again_ && !sending) { again_ = false; send_message(); }
     if (tuning_ && u::mono_seconds() > tune_until_) stop_sending();
@@ -363,16 +367,42 @@ void App::slow_tick() {
 
 // ---------------------------------------------------------------- sending
 bool App::can_transmit() {
-    if (u::trim(store.get("station_callsign")).empty()) { status("Enter your callsign first: Settings > Station.", true); return false; }
+    const Str p = cannot_transmit();
+    if (!p.empty()) status(p, true);
+    return p.empty();
+}
+Str App::cannot_transmit() {
+    if (u::trim(store.get("station_callsign")).empty()) return "Enter your callsign first: Settings > Station.";
     const bool fsk = store.get("method") == "fsk";
     const Str p = radio.line_problem();
-    if (!p.empty()) { status(p, true); return false; }
-    if (rig_.on && !rig_.connected && store.get("ptt") == "cat") { status("The radio is not connected.", true); return false; }
+    if (!p.empty()) return p;
+    if (rig_.on && !rig_.connected && store.get("ptt") == "cat") return "The radio is not connected.";
     if (rig_.connected && !rig_.mode.empty()) {
-        if (fsk && !fsk_mode(rig_.mode)) { status("FSK needs the radio in RTTY, and it is in " + rig_.mode + ". Press Radio to RTTY.", true); return false; }
-        if (!fsk && !sound_mode(rig_.mode)) { status("Sound is sent in LSB-D or USB-D, and the radio is in " + rig_.mode + ". Press Radio to RTTY.", true); return false; }
+        if (fsk && !fsk_mode(rig_.mode)) return "FSK needs the radio in RTTY, and it is in " + rig_.mode + ". Press Radio to RTTY.";
+        if (!fsk && !sound_mode(rig_.mode)) return "Sound is sent in LSB-D or USB-D, and the radio is in " + rig_.mode + ". Press Radio to RTTY.";
     }
-    return true;
+    return "";
+}
+Str App::air_test(const Str& out, int level) {
+    if (store.get("method") == "fsk") return "With FSK the radio makes the tones itself: there is no sound level.";
+    if (engine.sending()) return "The radio is transmitting already.";
+    const Str p = cannot_transmit(), call = u::upper(u::trim(store.get("station_callsign")));
+    if (!p.empty()) return p;
+    Settings s = store.all();
+    s["level"] = std::to_string(level);
+    s["diddle"] = "1";
+    s["tx_limit"] = "60";
+    tx_problem.clear();
+    tx_note.clear();
+    if (!engine.send(s, out, tones(tx_middle_), {"\nTEST DE " + call + " " + call + "\n", true})) return "The radio is transmitting already.";
+    was_sending_ = true;
+    slow_tick();
+    return "";
+}
+void App::air_test_ends() {
+    if (!engine.sending()) return;
+    engine.type("\nDE " + u::upper(u::trim(store.get("station_callsign"))) + "\n");
+    engine.end_send();
 }
 void App::transmit(const Str& text, bool stay) {
     if (!can_transmit()) return;
@@ -760,6 +790,11 @@ bool App::pre_translate(MSG& m) {
     return false;
 }
 LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_ENDSESSION && wp) {                        // Windows closes: off the air, and the radio gets its own power back
+        engine.stop_send();
+        engine.wait_sent();
+        radio.stop();
+    }
     if (msg == WM_POWERBROADCAST && wp == PBT_APMSUSPEND) engine.stop_send();
     return Window::handle(msg, wp, lp);
 }

@@ -1,6 +1,9 @@
 #include "radio.h"
 #include "shared/rigctl.h"
+#include "shared/ui.h"
 #include <windows.h>
+#include <cmath>
+#include <utility>
 
 bool fsk_mode(const Str& m0) { const Str m = u::upper(m0); return u::starts(m, "RTTY") || u::starts(m, "FSK"); }
 bool sound_mode(const Str& m0) {
@@ -41,6 +44,8 @@ void Radio::start(const Settings& s) {
         st_.on = kind != "none" && !kind.empty();
         if (kind == "none" && ptt_ == "cat") ptt_ = "none";
     }
+    power_want_ = (int)u::to_int(u::get(s, "rig_power")).value_or(0);
+    power_was_ = u::get(s, "power_was");
     if (fsk_) key(false);
     stop_ = false;
     if (st_.on) th_ = std::thread([this, s]() { loop(s); });
@@ -49,6 +54,7 @@ void Radio::stop() {
     stop_ = true;
     cv_.notify_all();
     if (th_.joinable()) th_.join();
+    power_back();
     std::lock_guard<std::mutex> g(mx_);
     if (rig_) rig_->close();
     rig_ = nullptr;
@@ -69,11 +75,69 @@ void Radio::set_mode(const Str& m) {
     { std::lock_guard<std::mutex> g(mx_); c = cmds_; }
     if (c) queue([c, m](Rig& r) { c->set_mode(r, m, 0); });
 }
+// ---------------------------------------------------------------- the power
+namespace {
+const RigItem* power_item(const RigCommands& c) { for (auto& i : c.items) if (i.name == "RF power") return &i; return nullptr; }
+double full(const RigCommands& c, const RigItem& i) { return i.scale == "watts" ? 255.0 / c.max_power : i.scale == "frwatts" ? 100.0 / c.max_power : 1; }   // counts for a watt
+struct Was { bool ok = false; int own = 0, set = 0; };
+Was was_of(const Str& t, const RigCommands& c) {
+    const auto v = u::split(t, '|');
+    if (v.size() != 3 || v[0] != c.kind + " " + c.model) return {};
+    const auto a = u::to_int(v[1]), b = u::to_int(v[2]);
+    return a && b ? Was{true, (int)*a, (int)*b} : Was{};
+}
+void write_power(Rig& r, const RigCommands& c, const RigItem& i, int n) {
+    const auto now = c.read(r, i);
+    RigValue v = now.value_or(RigValue());
+    v.n = n;
+    c.write(r, i, v, now);
+    const auto then = c.read(r, i);
+    if (!then || std::abs(then->n - n) > 2) throw CatError("the radio did not take the power");
+}
+}  // namespace
+void Radio::set_power(Rig& r, const RigCommands& c) {
+    auto say = [this](const Str& t, bool bad, int w) { ui::post([this, t, bad, w]() { if (power_said) power_said(t, bad, w); }); };
+    if (!power_want_ && power_was_.empty()) return;
+    const RigItem* i = power_item(c);
+    try {
+        const auto now = i ? c.read(r, *i) : std::nullopt;
+        if (!now) { if (power_want_) say("OpenRTTY cannot set the power of this radio. Set it at the radio.", true, 0); return; }
+        const double unit = full(c, *i);
+        const Was was = was_of(power_was_, c);
+        // left over from the last time, and nobody has changed it since: the radio's own power is the one from before that
+        const bool left = was.ok && std::abs(now->n - was.set) <= (unit == 1 ? 0 : 2);
+        const int own = left ? was.own : now->n;
+        const int n = power_want_ ? std::clamp((int)std::lround(power_want_ * unit), i->lo, i->hi) : own;
+        const Str kept = power_want_ ? c.kind + " " + c.model + u::fmt("|%d|%d", own, n) : Str();
+        auto save = [&]() { power_was_ = kept; ui::post([this, kept]() { if (keep) keep(kept); }); };
+        if (power_want_) save();                             // first of all, or a crash would lose it
+        if (n != now->n) write_power(r, c, *i, n);
+        if (!power_want_) save();
+        const int w = (int)std::lround(n / unit), o = (int)std::lround(own / unit);
+        if (power_want_) say(u::fmt("The radio is set to %d W. It goes back to %d W when OpenRTTY closes.", w, o), false, w);
+        else if (left) say(u::fmt("The radio is back at its own power, %d W.", o), false, o);
+    } catch (std::exception& e) { say(Str("The power of the radio could not be set: ") + e.what() + ".", true, 0); }
+}
+bool Radio::power_back() {
+    std::shared_ptr<Rig> r;
+    std::shared_ptr<RigCommands> c;
+    { std::lock_guard<std::mutex> g(mx_); r = rig_; c = cmds_; }
+    if (!r || !c || power_was_.empty()) return true;
+    const Was was = was_of(power_was_, *c);
+    const RigItem* i = power_item(*c);
+    if (!was.ok || !i) return true;
+    for (int k = 0; k < 3; k++) {
+        try { write_power(*r, *c, *i, was.own); power_was_.clear(); if (keep) keep(""); return true; }
+        catch (std::exception&) { Sleep(150); }              // when it stays silent, the next start puts it right
+    }
+    return false;
+}
 void Radio::loop(Settings s) {
     const Str kind = u::get(s, "rig_type");
     const int every = std::max(200, (int)u::to_int(u::get(s, "cat_poll_ms")).value_or(500));
     const RadioDef* def = radio_by_name(u::get(s, "cat_model"));
     int misses = 0;
+    bool power = false;                                      // to be set, once for each connection
     auto rest = [&](int ms) { std::unique_lock<std::mutex> l(mx_); cv_.wait_for(l, std::chrono::milliseconds(ms), [&]() { return stop_ || (!todo_.empty() && !hold_); }); };
     while (!stop_) {
         if (hold_) { rest(100); continue; }
@@ -82,7 +146,8 @@ void Radio::loop(Settings s) {
             if (!r) {
                 r = std::shared_ptr<Rig>(kind == "cat" ? make_cat_rig(s) : make_net_rig(kind, u::get(s, "rig_host"), u::get(s, "rig_port")));
                 if (!r) throw CatError("Unknown interface " + kind);
-                auto c = std::make_shared<RigCommands>(kind == "cat" && def ? def->name : Str(), r->kind(), 100);
+                auto c = std::make_shared<RigCommands>(kind == "cat" && def ? def->name : Str(), r->kind(), kind == "cat" && def ? def->max_power : 100);
+                power = true;
                 std::lock_guard<std::mutex> g(mx_);
                 rig_ = r;
                 cmds_ = c;
@@ -93,6 +158,11 @@ void Radio::loop(Settings s) {
             for (auto& f : todo) try { f(*r); } catch (CatError& e) { refused = e.what(); }
             const RigReading x = r->read();
             misses = 0;
+            if (std::exchange(power, false)) {
+                std::shared_ptr<RigCommands> c;
+                { std::lock_guard<std::mutex> g(mx_); c = cmds_; }
+                set_power(*r, *c);
+            }
             std::lock_guard<std::mutex> g(mx_);
             st_.connected = true;
             st_.mhz = x.mhz;

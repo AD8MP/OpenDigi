@@ -33,6 +33,7 @@ public:
     void type(const Str& text);                               // more to send
     void end_send() { stay_ = false; }                        // when all is sent
     void stop_send() { quit_ = true; }                        // now
+    void send_level(double percent) { send_level_ = percent; }   // also while it sends
     void tune_signal(bool on) { carrier_ = on; }              // only the mark
     void wait_sent() { if (tx_.joinable()) tx_.join(); }
     bool sending() const { return sending_; }
@@ -50,7 +51,7 @@ private:
     std::thread rx_, tx_;
     std::mutex mx_;
     std::atomic<bool> stop_rx_{false}, afc_{true}, retune_{false}, receiving_{false};
-    std::atomic<double> squelch_{0.6}, level_{0}, quality_{0};
+    std::atomic<double> squelch_{0.6}, level_{0}, quality_{0}, send_level_{50};
     Tones want_, now_;
     std::vector<rtty::Heard> text_;
     std::vector<std::vector<float>> rows_;

@@ -29,7 +29,10 @@ Callsigns are underlined: blue is new, gray is one you worked before on this ban
 There are two ways. Choose in *Settings > Keying*.
 - *Sound (AFSK)*: the radio is in LSB or USB with data (LSB-D, USB-D) and sends the tones of the computer. It works with every radio.
 - *FSK*: the radio is in its RTTY mode and makes the tones itself. The computer only switches a line of a COM port. The radio's own RTTY filters are then at hand.
-*Set the level for sound*: put the radio at the power it can bear all the time, often half of its power. Send a steady tone (*Modem > Send a steady tone*). Lower the level in *Settings > Sound* until the ALC meter just stops moving. Too much makes your signal wide and hard to read.
+*Set the level for sound*: put the radio at the power it can bear all the time, often half of its power. Open *Settings > Sound* and press *Test on the air*: the radio transmits a signal for up to 45 seconds. Watch its ALC meter and move *Sending level* until the ALC just stops moving. The level takes effect at once. Press *Stop the test*, then *Save*. Too much makes your signal wide and hard to read.
+
+## Power
+RTTY is on the air all the time, which heats a radio more than speech. In *Settings > Radio* you can enter the *Power for RTTY* in watts. OpenRTTY reads the radio's own power when it connects, sets yours, and puts the radio's own back when it closes. If the radio was turned off first, that happens the next time OpenRTTY starts.
 
 ## LSB-D and USB-D
 Choose in the *Radio* menu: *Sound in LSB-D* is the usual one, *Sound in USB-D* works just as well. The tones change places, so that your signal on the air is the same. *Radio to RTTY* puts the radio in the mode you chose.

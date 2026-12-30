@@ -18,7 +18,7 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
         const std::wstring name = u::W("OpenRTTY-" + u::fmt("%zx", std::hash<Str>()(u::lower(u::data_dir()))));
         CreateMutexW(nullptr, FALSE, name.c_str());
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
-            if (HWND w = FindWindowW(nullptr, L"OpenRTTY")) { if (IsIconic(w)) ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); }
+            if (HWND w = FindWindowW(nullptr, L"OpenRTTY " APP_VERSION)) { if (IsIconic(w)) ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); }
             ExitProcess(0);
         }
         show_splash(5000);   // 5 seconds, or until clicked

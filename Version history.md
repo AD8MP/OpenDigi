@@ -4,6 +4,7 @@ Rules (the same as OpenLogBook's): a new feature adds 1 to the middle number and
 
 | Version | Date | Kind | Change |
 |---|---|---|---|
+| 1.3.0 | 2026-12-30 | Feature | The program's icon is made from the picture of the start. The version is beside the name in the title. Settings > Sound has Test on the air, with a level that can be moved while it sends. A power for RTTY: the radio's own power is read, and put back when OpenRTTY closes |
 | 1.2.0 | 2026-12-30 | Feature | The picture `icons/openrtty.png` is shown at the start, in front for 5 seconds or until clicked, as in OpenLogBook |
 | 1.1.0 | 2026-12-30 | Feature, fix | Fixed: sound (AFSK) stopped after half a second while the radio stayed on the air. F1 to F12 write their message in the transmit box, and it goes out from there. LSB-D or USB-D for sound; a radio in LSB or USB goes to its data mode for a message and back, as with OpenLogBook's Voice Key; a message when the radio does not take its sound from USB, and a menu item that sets it. A test of the sound output. Callsign lookup with the methods of OpenLogBook. The words External Logging, as in OpenLogBook |
 | 1.0.0 | 2026-12-30 | Start | First program: receives and sends RTTY by sound or FSK, radio control, messages, contests, contacts into OpenLogBook |
