@@ -4,6 +4,7 @@ Rules: a new feature adds 1 to the middle number and resets the last; an update 
 
 | Version | Date | Kind | Change |
 |---|---|---|---|
+| 1.7.0 | 2026-12-30 | Feature | A dial with six presets for Output, Input and Squelch: turn it to use one, click it to keep one. *Copy all text* above the text. The mouse on F1 to F12 shows the message filled in. Contacts are logged with the frequency of the mark, not that of the dial; the Freq box still shows and sets the dial |
 | 1.5.4 | 2026-12-30 | Update | Receives better in flutter, in static and with a strong station about 170 to 200 Hz away. Four ways of reading work side by side, and OpenRTTY prints the one that reads best at the moment, without a setting. The text comes 0.2 seconds later. The tuning cross shows the real waves behind a mark and a space filter, with their ovals. No empty lines in the received text or between messages in the transmit box. `build.bat` works with newer versions of g++ |
 | 1.5.3 | 2026-12-30 | Update | LSB or LSB-D for sound on all bands, or USB-D when the Radio menu says so. The sideband no longer follows the band |
 | 1.5.2 | 2026-12-30 | Update | The sideband for sound follows the band: LSB or LSB-D on 40 m and longer, USB or USB-D on 30 m and shorter. The Radio menu can set it to always LSB-D or USB-D |

@@ -177,10 +177,13 @@ void App::find_signal(double about, double reach) {
     if (f) { tune_sound(f); status(u::fmt("Listening to the signal at %.0f Hz.", f)); }
     else status("No RTTY signal is found in what the radio hears now.");
 }
-// The frequency that is shown, logged and given to OpenLogBook is the one on the radio's dial
+// The frequency that is shown and set is the one on the radio's dial. Contacts are logged with that of the mark
 double App::dial_mhz() { return rig_.connected ? rig_.mhz : u::to_double(text(fld_["freq"])).value_or(0); }
 double App::mark_mhz() {
-    if (!rig_.connected) return dial_mhz();
+    if (!rig_.connected) {                                   // Freq is what the dial shows, in the mode it should be in
+        const double dial = dial_mhz();
+        return dial <= 0 || store.get("method") == "fsk" ? dial : dial + (side() == "USB" ? 1 : -1) * engine.heard_tones().mark / 1e6;
+    }
     const double mark = engine.heard_tones().mark, sign = mode_inverts(rig_.mode) ? 1 : -1;
     if (fsk_mode(rig_.mode)) return rig_.mhz + sign * (mark - 2125) / 1e6;   // the radio shows the mark
     if (sound_mode(rig_.mode)) return rig_.mhz + sign * mark / 1e6;
@@ -302,6 +305,21 @@ void App::received(char c, bool own) {
     if (part && !own) word_ += c;
     if (word_.size() > 20) word_.clear();
 }
+void App::copy_text() {
+    const Str t = u::replace_all(u::replace_all(u::replace_all(text(rx_), "\r\n", "\n"), "\r", "\n"), "\n", "\r\n");
+    if (u::trim(t).empty()) { status("There is no text to copy yet."); return; }
+    const std::wstring w = u::W(t);
+    HGLOBAL m = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * sizeof(wchar_t));
+    if (!m) { status("The text could not be copied.", true); return; }
+    memcpy(GlobalLock(m), w.c_str(), (w.size() + 1) * sizeof(wchar_t));
+    GlobalUnlock(m);
+    bool open = false;
+    for (int i = 0; i < 10 && !(open = OpenClipboard(hwnd)); i++) Sleep(20);   // another program may look at it just now
+    bool done = false;
+    if (open) { EmptyClipboard(); done = SetClipboardData(CF_UNICODETEXT, m) != nullptr; CloseClipboard(); }
+    if (!done) { GlobalFree(m); status("The text could not be copied: another program holds the clipboard.", true); return; }
+    status("All of the text is copied: " + u::commas((long long)std::count(t.begin(), t.end(), '\n') + (t.back() != '\n')) + " lines.");
+}
 void App::word_done() {   // callsigns stand out, and tell whether they were worked before
     const Str w = std::exchange(word_, "");
     if (!looks_like_call(w) || w == u::upper(store.get("station_callsign"))) return;
@@ -363,6 +381,46 @@ void App::show_dials() {
     in_dial_.show(std::max(v, 0), v >= 0);
     set_text(sq_lbl_, "Squelch\n" + std::to_string(sq_dial_.value()) + " %");
     set_text(in_lbl_, "Input\n" + (v < 0 ? Str("--") : std::to_string(in_dial_.value()) + " %"));
+    show_preset();
+}
+// The switch with six positions keeps the three levels together, for bands or antennas or radios that need others
+std::array<int, 3> App::levels() const { return {std::max(1, store.num("level")), in_level_ && in_win_ >= 0 ? in_set_ : -1, sq_dial_.value()}; }
+std::optional<std::array<int, 3>> App::preset(int at) const {
+    const StrVec v = u::split(store.get("preset" + std::to_string(at + 1)), ',');
+    if (v.size() != 3) return {};
+    std::array<int, 3> n{};
+    for (size_t i = 0; i < 3; i++) { const auto x = u::to_int(v[i]); if (!x) return {}; n[i] = (int)std::clamp<long long>(*x, i == 1 ? -1 : 0, 100); }
+    return n;
+}
+void App::show_preset() {
+    const auto p = preset(preset_dial_.at());
+    const auto now = levels();
+    const bool same = p && (*p)[0] == now[0] && ((*p)[1] < 0 || (*p)[1] == now[1]) && (*p)[2] == now[2];
+    set_text(preset_lbl_, "Preset " + std::to_string(preset_dial_.at() + 1) + "\n" + (!p ? "empty" : same ? "set" : "changed"));
+}
+static Str levels_text(const std::array<int, 3>& v) {
+    return "Output " + std::to_string(v[0]) + " %, Input " + (v[1] < 0 ? Str("--") : std::to_string(v[1]) + " %") + ", Squelch " + std::to_string(v[2]) + " %";
+}
+void App::preset_chosen(int at) {
+    keep_dials({{"preset", std::to_string(at + 1)}});
+    if (const auto p = preset(at)) {
+        output_turned(std::max(1, (*p)[0]), true);
+        if ((*p)[1] >= 0) input_turned((*p)[1], true);
+        sq_dial_.show((*p)[2]);
+        squelch_turned(true);
+        show_dials();
+        status("Preset " + std::to_string(at + 1) + ": " + levels_text(*p) + ".");
+    } else {
+        show_preset();
+        status("Preset " + std::to_string(at + 1) + " is empty. Set the three dials, then click the preset dial to keep them there.");
+    }
+}
+void App::preset_kept(int at) {
+    const auto was = preset(at);
+    const auto now = levels();
+    keep_dials({{"preset", std::to_string(at + 1)}, {"preset" + std::to_string(at + 1), std::to_string(now[0]) + "," + std::to_string(now[1]) + "," + std::to_string(now[2])}});
+    show_preset();
+    status("Kept as preset " + std::to_string(at + 1) + ": " + levels_text(now) + "." + (was && *was != now ? " Before: " + levels_text(*was) + "." : Str()));
 }
 void App::output_turned(int v, bool done) {
     engine.send_level(v);                                    // at once, also on the air
@@ -633,6 +691,16 @@ Str App::expand(const Str& t0, bool& log, bool& clear) {
     while (u::contains(t, "  ")) t = u::replace_all(t, "  ", " ");
     return u::upper(t);
 }
+Str App::preview(int i) {
+    const Macro m = macro(store, std::clamp(store.num("bank"), 0, 2), i);
+    Str t0 = m.text;
+    if (u::trim(text(fld_["call"])).empty()) t0 = u::replace_all(u::replace_all(t0, "{CALL}", "[callsign]"), "{call}", "[callsign]");
+    bool log, clear;
+    Str t = u::trim(expand(t0, log, clear));
+    if (log) t += Str(t.empty() ? "" : "\n") + "(logs the contact)";
+    if (clear) t += Str(t.empty() ? "" : "\n") + "(empties the form)";
+    return t.empty() ? Str("(no message)") : t;
+}
 void App::press(int i) {
     const Macro m = macro(store, std::clamp(store.num("bank"), 0, 2), i);
     if (m.text.empty()) return;
@@ -766,7 +834,7 @@ Row App::form_row() {
     q["qso_date"] = on.substr(0, 8);
     q["time_on"] = on.substr(8);
     if (c.key.empty()) { q["qso_date_off"] = now.substr(0, 8); q["time_off"] = now.substr(8); }
-    const double f = dial_mhz();
+    const double f = mark_mhz();
     if (f > 0) q["freq"] = u::fmt("%.6f", f);
     q["band"] = f > 0 ? freq_to_band(f) : Str();
     q["mode"] = "RTTY";
@@ -912,6 +980,9 @@ bool App::pre_translate(MSG& m) {
     return false;
 }
 LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NOTIFY && ((NMHDR*)lp)->code == TTN_GETDISPINFOW) {   // the mouse rests on a message key: with what is in the form now
+        for (int i = 0; i < MACROS; i++) if ((HWND)((NMHDR*)lp)->idFrom == macro_[i]) { tip_ = u::W(preview(i)); ((NMTTDISPINFOW*)lp)->lpszText = tip_.data(); return 0; }
+    }
     if (msg == WM_ENDSESSION && wp) {                        // Windows closes: off the air, and the radio gets its own power back
         engine.stop_send();
         engine.wait_sent();

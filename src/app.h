@@ -4,6 +4,7 @@
 #include "shared/paintbox.h"
 #include "contest.h"
 #include "dial.h"
+#include "presets.h"
 #include "engine.h"
 #include "callbook.h"
 #include "lookup.h"
@@ -12,6 +13,8 @@
 #include "radio.h"
 #include "store.h"
 #include "shared/sound.h"
+#include <array>
+#include <optional>
 
 class App : public ui::Window {
 public:
@@ -61,9 +64,16 @@ private:
     void input_turned(int v, bool done);
     void keep_dials(const Settings& v);                      // saved once they stand still
     void save_dials(int ms);
+    void preset_chosen(int at);                              // the six positions: levels that were kept
+    void preset_kept(int at);
+    void show_preset();
+    std::optional<std::array<int, 3>> preset(int at) const;  // output, input (-1: none), squelch
+    std::array<int, 3> levels() const;
     void input_kept();
     void input_set(int dial, int windows, bool keep);
     void received(char c, bool own);
+    void copy_text();                                        // all of the text window
+    Str preview(int i);                                      // what a key would send now
     void word_done();
     void clicked_word(LPARAM at);
     void use_word(const Str& w);
@@ -74,7 +84,7 @@ private:
     void find_signal(double about, double reach);
     void net_radio();                            // moves the radio so that the signal is at the usual tones
     double dial_mhz();                           // what the radio shows, or without one the Freq box
-    double mark_mhz();                           // where the mark is on the band
+    double mark_mhz();                           // where the mark is on the band: that is logged
     void tune_radio(double dial_mhz, bool preset);
     void radio_mode();
     // sending
@@ -117,7 +127,10 @@ private:
     HWND macro_[MACROS] = {};
     // the dials under Sound: the sending level, and the recording level Windows has for the radio's input
     Dial out_dial_, in_dial_, sq_dial_;                      // and the squelch
-    HWND sq_lbl_ = nullptr;
+    PresetDial preset_dial_;
+    HWND sq_lbl_ = nullptr, preset_lbl_ = nullptr;
+    HWND tips_ = nullptr;                                    // the text of F1 to F12
+    std::wstring tip_;
     HWND out_lbl_ = nullptr, in_lbl_ = nullptr;
     std::unique_ptr<snd::Output> in_level_;
     double in_tried_ = 0;

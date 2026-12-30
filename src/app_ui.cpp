@@ -228,16 +228,25 @@ void App::build_ui() {
     sm->col_weight(1, 1);
     sm->add(label("Sound", nullptr, SS_CENTERIMAGE), 0, 0, text_w("Sound"), S(20), W_);
     sm->add(meter_.hwnd, 0, 1, S(150), S(14), EW);
-    Grid* dg = strip->add_grid(1, 0, E_, 2);              // the whole width: three dials fit in the smallest window
+    Grid* dg = strip->add_grid(1, 0, EW, 2);              // the whole width: the dials fit in the smallest window
     dg->hgap = S(4);
+    dg->col_weight(0, 1);
+    dg->add(button("Copy all text", [this]() { copy_text(); }), 0, 0, button_w("Copy all text"), bh, W_ | S_);
+    dg->add(preset_dial_.create(this), 0, 1, S(54), S(54), W_);
+    preset_lbl_ = label("Preset 1\nchanged", f_small);
+    dg->add(preset_lbl_, 0, 2, text_w("Preset 6", f_small) + S(10), line_h(f_small) * 2 + S(2), W_);
+    preset_dial_.show(store.num("preset") - 1);
+    preset_dial_.filled = [this](int at) { return preset(at).has_value(); };
+    preset_dial_.on_choose = [this](int at) { preset_chosen(at); };
+    preset_dial_.on_keep = [this](int at) { preset_kept(at); };
     auto dial = [&](Dial& d, HWND& l, const Str& name, int at) {
-        dg->add(d.create(this), 0, at, S(46), S(46), W_, 1, 1, {at ? S(8) : 0, 0, 0, 0});
+        dg->add(d.create(this), 0, at, S(46), S(46), W_, 1, 1, {S(8), 0, 0, 0});
         l = label(name + "\n100 %", f_small);
         dg->add(l, 0, at + 1, text_w(name, f_small) + S(10), line_h(f_small) * 2 + S(2), W_);
     };
-    dial(out_dial_, out_lbl_, "Output", 0);
-    dial(in_dial_, in_lbl_, "Input", 2);
-    dial(sq_dial_, sq_lbl_, "Squelch", 4);
+    dial(out_dial_, out_lbl_, "Output", 3);
+    dial(in_dial_, in_lbl_, "Input", 5);
+    dial(sq_dial_, sq_lbl_, "Squelch", 7);
     sq_dial_.show(store.num("squelch"));
     out_dial_.on_turn = [this](int v, bool done) { output_turned(v, done); };
     in_dial_.on_turn = [this](int v, bool done) { input_turned(v, done); };
@@ -275,6 +284,19 @@ void App::build_ui() {
     for (int i = 0; i < MACROS; i++) {
         macro_[i] = button("F" + std::to_string(i + 1), [this, i]() { press(i); });
         mk->add(macro_[i], i / 6, i % 6, S(60), bh, EW, 1, 1, {0, 0, S(3), 0});
+    }
+    tips_ = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, 0, 0, 0, 0, hwnd, nullptr, hinst, nullptr);
+    SendMessageW(tips_, WM_SETFONT, (WPARAM)f_mono, FALSE);
+    SendMessageW(tips_, TTM_SETMAXTIPWIDTH, 0, S(700));       // with a width, lines may end
+    SendMessageW(tips_, TTM_SETDELAYTIME, TTDT_AUTOPOP, 30000);
+    for (auto b : macro_) {
+        TOOLINFOW ti{};
+        ti.cbSize = TTTOOLINFOW_V2_SIZE;
+        ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+        ti.hwnd = hwnd;
+        ti.uId = (UINT_PTR)b;
+        ti.lpszText = LPSTR_TEXTCALLBACKW;
+        SendMessageW(tips_, TTM_ADDTOOLW, 0, (LPARAM)&ti);
     }
     Grid* ms = mg->add_grid(0, 1, N_);
     ms->vgap = S(3);

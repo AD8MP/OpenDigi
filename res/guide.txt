@@ -24,6 +24,7 @@ The dark picture shows the band as the radio hears it: 300 to 3300 Hz of sound, 
 
 ## The text
 Callsigns are underlined: blue is new, gray is one you worked before on this band. *Click a word* to put it in the form: a callsign, a name, a state, a number and a grid each go to their own box.
+*Copy all text* above the text copies all of it, also what has scrolled out of sight, for another program.
 
 # Sending
 There are two ways. Choose in *Settings > Keying*.
@@ -31,6 +32,7 @@ There are two ways. Choose in *Settings > Keying*.
 - *FSK*: the radio is in its RTTY mode and makes the tones itself. The computer only switches a line of a COM port. The radio's own RTTY filters are then at hand.
 *Set the level for sound*: put the radio at the power it can bear all the time, often half of its power. Open *Settings > Sound* and press *Test on the air*: the radio transmits a signal for up to 45 seconds. Watch its ALC meter and move *Sending level* until the ALC just stops moving. The level takes effect at once. Press *Stop the test*, then *Save*. The *Output* dial on the main window is the same level. It can be turned at any time, also while you send.
 Turn a dial with the mouse in a circle, with the mouse wheel, or with the arrow keys. Too much makes your signal wide and hard to read.
+*Presets*: the dial with the numbers 1 to 6 keeps Output, Input and Squelch together, for example for each band. Set the three dials and *click the knob*: they are kept at the number it is on. *Turn it*, or click another number, and the three dials go to what was kept there. A number without a preset is pale, and changes nothing.
 
 ## Power
 RTTY is on the air all the time, which heats a radio more than speech. In *Settings > Radio* you can enter the *Power for RTTY* in watts. OpenRTTY reads the radio's own power when it connects, sets yours, and puts the radio's own back when it closes. If the radio was turned off first, that happens the next time OpenRTTY starts.
@@ -52,7 +54,7 @@ When the radio is in plain LSB or USB, OpenRTTY puts it in the data mode for the
 
 ## Messages
 *F1 to F12* write a message in the white box and send it at once, then the radio goes back to receive. What went out turns gray. Press another key meanwhile and its message follows. To read or change a message before it goes out, turn off *Settings > F1 to F12 send at once*: Ctrl+T then sends what is in the box.
-When a message cannot be sent, it stays in the box and the line at the bottom says why. There are three sets: Everyday, Contest: run (you call CQ) and Contest: S&P (search and pounce, you answer). *Edit messages* changes them.
+When a message cannot be sent, it stays in the box and the line at the bottom says why. There are three sets: Everyday, Contest: run (you call CQ) and Contest: S&P (search and pounce, you answer). *Edit messages* changes them. Rest the mouse on a key to see its message as it would go out now, with the callsign and the report filled in.
 *Esc* stops at once.
 
 ## Typing
@@ -122,5 +124,5 @@ The picture at the start is icons\openrtty.png beside openrtty.exe. Click it to 
 RTTY sends each letter as five bits, with a start bit before and a pause of 1.5 bits after. A bit is one of two tones: *mark* is 1, *space* is 0. At 45.45 baud a bit lasts 22 milliseconds, which makes 60 words a minute.
 Five bits give only 32 codes, so letters and figures share them. A shift code says which is meant. When noise hits that code, 599 arrives as TOO, and the other way round. OpenRTTY goes back to letters after a space (USOS), as nearly every program does, and shifts again after a space when it sends.
 On the air the mark is the higher frequency. In LSB sound that is the lower tone: 2125 Hz, with the space at 2295 Hz. The frequency of an RTTY station is that of its mark.
-OpenRTTY shows and logs what the radio shows. *Go to the RTTY part of a band* and the *Freq* box set the radio to exactly that number. With sound in LSB your signal is then 2125 Hz below it at the usual tones: 14.085.00 on the radio is a mark on 14.082.875. In USB it is above, on 14.087.295. With FSK, in the radio's RTTY mode, the radio shows the mark itself. When someone gives you a frequency, click their signal in the dark picture.
+OpenRTTY shows what the radio shows, and logs the frequency of the mark. *Go to the RTTY part of a band* and the *Freq* box set the radio to exactly that number. With sound in LSB your signal is then 2125 Hz below it at the usual tones: 14.085.00 on the radio is a mark on 14.082.875, and that is logged. In USB it is above, on 14.087.295. With FSK, in the radio's RTTY mode, the radio shows the mark itself. Without radio control, put what the radio's dial shows in the Freq box. When someone gives you a frequency, click their signal in the dark picture.
 There is no error correction. That is why important things are sent twice.
