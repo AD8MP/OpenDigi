@@ -60,6 +60,7 @@ public:
     double space() const { return space_ + drift_; }
     double quality() const { return quality_; }            // about 0.45 for noise, near 1 for a clean signal
     bool receiving() const { return open_; }
+    int reader() const { return used_; }                   // which of the readers prints now, for the tests
     bool afc = true;
     double squelch = 0.60;
     // the tuning cross: the filtered mark and space signals, newest last
@@ -67,14 +68,27 @@ public:
     std::deque<Cross> cross;
 private:
     using C = std::complex<double>;
+    struct Tone { double top = 0, floor = 0; };            // the level of a tone when it is there, and when it is not
+    struct Bit { float soft, clear; };                     // soft: + is mark, 1 is a whole one. clear: 0 to 1, how sure
+    struct Letter { double at; uint8_t code; float clear, score; double turn; bool turned; };
+    // Four readers look at the same two tones, each in its own way, and find the letters for themselves. The one that reads best prints
+    enum Way { LEVELS, STRONGER, MARK_ONLY, SPACE_ONLY, WAYS };
+    struct Reader {
+        std::deque<Bit> line;
+        double next = 0, trust = 0;                        // the earliest place of the next start bit; how well it has read lately
+        std::deque<Letter> letters;
+    };
     void sample(C m, C s);
-    double frame(size_t t) const;
-    void decide(size_t start);
+    void read(int way);
+    Bit bit(const Reader& r, size_t start, double bits) const;
+    double frame(const Reader& r, size_t t) const;
+    void decide(int way, size_t start);
+    void print();
     void emit(uint8_t code, double q);
-    double bit(size_t start, double bits) const;
     Settings s_;
     double mark_, space_, drift_ = 0;
     C pm_{1, 0}, ps_{1, 0};
+    double loud_ = 0;                                      // the usual size of the sound, without crashes
     // first stage: mixed down and thinned out to RATE / THIN
     static constexpr int THIN = 12;
     std::vector<double> fir_;
@@ -83,11 +97,13 @@ private:
     // second stage: a filter matched to one bit
     std::vector<double> match_;
     std::deque<C> bm_, bs_;
-    double env_m_ = 0, env_s_ = 0, noise_m_ = 0, noise_s_ = 0;
-    struct Point { float soft; float ratio; C m, s; };
-    std::deque<Point> line_;                               // soft decisions, + is mark
-    size_t base_ = 0;                                      // number of the first point of line_
-    double next_ = 0;                                      // the earliest place of the next start bit
+    Tone tm_, ts_;
+    double both_ = 0;                                      // the usual level of the two together
+    std::deque<std::pair<C, C>> tones_;                    // the two tones as they came, one for each Bit
+    Reader readers_[WAYS];
+    int used_ = LEVELS;
+    double printed_ = 0;                                   // where the last printed letter began
+    size_t base_ = 0;                                      // number of the first point of the lines
     double bit_;                                           // points in a bit
     bool figures_ = false, open_ = false;
     double quality_ = 0.45;

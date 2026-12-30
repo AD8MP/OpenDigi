@@ -104,15 +104,23 @@ Decoder::Decoder(const Settings& s, double mark, double space) : s_(s), mark_(ma
 }
 void Decoder::tune(double mark, double space) {
     mark_ = mark; space_ = space; drift_ = 0;
-    env_m_ = env_s_ = noise_m_ = noise_s_ = 0;
+    tm_ = ts_ = Tone();
     figures_ = false;
 }
 void Decoder::feed(const float* p, size_t n) {
     for (size_t i = 0; i < n; i++) {
+        // A static crash is many times louder than the rest, but short. It is cut to 3 times the usual size before the narrow filters, which
+        // would make it long. A strong station beside ours is loud all the time and passes whole
+        double x = p[i];
+        const double size = std::fabs(x);
+        if (loud_ <= 0) loud_ = size;
+        const double top = 3 * loud_;
+        if (size > top) x = x > 0 ? top : -top;
+        loud_ = std::max(1e-9, loud_ + (std::fabs(x) - loud_) / (0.05 * RATE));
         const C sm = std::polar(1.0, -2 * PI * (mark_ + drift_) / RATE), ss = std::polar(1.0, -2 * PI * (space_ + drift_) / RATE);
         pm_ *= sm; ps_ *= ss;
-        dm_.push_back(pm_ * (double)p[i]); dm_.pop_front();
-        ds_.push_back(ps_ * (double)p[i]); ds_.pop_front();
+        dm_.push_back(pm_ * x); dm_.pop_front();
+        ds_.push_back(ps_ * x); ds_.pop_front();
         if (++thin_ < THIN) continue;
         thin_ = 0;
         pm_ /= std::abs(pm_); ps_ /= std::abs(ps_);
@@ -126,77 +134,126 @@ void Decoder::feed(const float* p, size_t n) {
     }
 }
 void Decoder::sample(C m, C s) {
-    const double am = std::abs(m), as = std::abs(s);
-    // Each tone has its own level, followed as it fades: the decision stays in the middle when one of the two is weaker.
-    // The optimal ATC of W7AY (Kok Chen), from "RTTY demodulators"
+    const double am = std::abs(m), as = std::abs(s), tiny = 1e-12;
     auto follow = [](double& v, double x, double up, double down) { v += (x - v) / (x > v ? up : down); };
-    follow(env_m_, am, bit_ / 4, bit_ * 16); follow(env_s_, as, bit_ / 4, bit_ * 16);
-    follow(noise_m_, am, bit_ * 48, bit_ / 4); follow(noise_s_, as, bit_ * 48, bit_ / 4);
-    const double floor = std::min(noise_m_, noise_s_);
-    const double em = std::max(0.0, env_m_ - floor), es = std::max(0.0, env_s_ - floor);
-    const double cm = std::clamp(am - floor, 0.0, em), cs = std::clamp(as - floor, 0.0, es);
-    double soft = cm * em - cs * es - 0.25 * (em * em - es * es);
-    soft /= std::max(1e-18, soft > 0 ? 0.75 * em * em + 0.25 * es * es : 0.75 * es * es + 0.25 * em * em);   // a whole mark is 1, a whole space -1
-    line_.push_back({(float)soft, (float)((am - as) / std::max(1e-12, am + as)), m, s});
+    follow(tm_.top, am, bit_ / 4, bit_ * 16); follow(ts_.top, as, bit_ / 4, bit_ * 16);
+    follow(tm_.floor, am, bit_ * 48, bit_ / 4); follow(ts_.floor, as, bit_ * 48, bit_ / 4);
+    both_ += (am + as - both_) / (bit_ * 4);
+    const float ratio = (float)(std::fabs(am - as) / std::max(tiny, am + as));
+    {   // LEVELS. Each tone has its own level, followed as it fades: the decision stays in the middle when one of the two is weaker.
+        // The optimal ATC of W7AY (Kok Chen), from "RTTY demodulators"
+        const double floor = std::min(tm_.floor, ts_.floor);
+        const double em = std::max(0.0, tm_.top - floor), es = std::max(0.0, ts_.top - floor);
+        const double cm = std::clamp(am - floor, 0.0, em), cs = std::clamp(as - floor, 0.0, es);
+        double soft = cm * em - cs * es - 0.25 * (em * em - es * es);
+        soft /= std::max(1e-18, soft > 0 ? 0.75 * em * em + 0.25 * es * es : 0.75 * es * es + 0.25 * em * em);
+        readers_[LEVELS].line.push_back({(float)soft, ratio});
+    }
+    // STRONGER. When the signal flutters, levels learned from the last letters are wrong already: which tone is stronger just now?
+    readers_[STRONGER].line.push_back({(float)((am - as) / std::max(tiny, both_)), ratio});
+    // MARK_ONLY and SPACE_ONLY. A strong station beside ours covers one of the tones. The other one, there or not there, has every bit too
+    auto alone = [&](const Tone& t, double a) { return 2 * std::clamp((a - t.floor) / std::max(tiny, t.top - t.floor), 0.0, 1.0) - 1; };
+    const double om = alone(tm_, am), os = -alone(ts_, as);
+    readers_[MARK_ONLY].line.push_back({(float)om, (float)std::fabs(om)});
+    readers_[SPACE_ONLY].line.push_back({(float)os, (float)std::fabs(os)});
+    tones_.push_back({m, s});
 
     // the cross: the envelopes on two tones, as on an oscilloscope behind mark and space filters
-    const double top = std::max(1e-9, std::max(env_m_, env_s_));
+    const double top = std::max(1e-9, std::max(tm_.top, ts_.top));
     cross_phase_ += 0.9;
     cross.push_back({(float)(am / top * std::sin(cross_phase_)), (float)(as / top * std::sin(cross_phase_))});
     while (cross.size() > 300) cross.pop_front();
 
-    // a character: start bit (space), five bits, stop bit (mark). It is looked for wherever it may begin, and of the places
-    // where it could be, the one where all the bits are clearest counts.
-    const double end = (double)(base_ + line_.size() - 1);
-    while (next_ + 15 * bit_ < end) {
-        const size_t t = (size_t)std::lround(next_);
-        if (frame(t) > 0) { decide(t); continue; }
-        next_ += 1;
+    for (int w = 0; w < WAYS; w++) read(w);
+    print();
+    if (tones_.size() > 1200) {
+        for (auto& r : readers_) r.line.erase(r.line.begin(), r.line.begin() + 200);
+        tones_.erase(tones_.begin(), tones_.begin() + 200);
+        base_ += 200;
     }
-    while (line_.size() > 400 && (double)base_ + 60 < next_) { line_.pop_front(); base_++; }
 }
-double Decoder::bit(size_t start, double bits) const {
+// A character: start bit (space), five bits, stop bit (mark). It is looked for wherever it may begin, and of the places where it could be,
+// the one where all the bits are clearest counts.
+Decoder::Bit Decoder::bit(const Reader& r, size_t start, double bits) const {
     const size_t i = (size_t)std::lround((double)start + bits * bit_) - base_;
-    return i < line_.size() ? line_[i].soft : 0;
+    return i < r.line.size() ? r.line[i] : Bit{0, 0};
 }
 // a start and a stop bit here? 0: no
-double Decoder::frame(size_t t) const {
-    const double b0 = -bit(t, 0), b6 = bit(t, 6);
+double Decoder::frame(const Reader& r, size_t t) const {
+    const double b0 = -bit(r, t, 0).soft, b6 = bit(r, t, 6).soft;
     return b0 > 0 && b6 > 0 ? b0 + b6 : 0;
 }
-void Decoder::decide(size_t start) {
+void Decoder::read(int way) {
+    Reader& r = readers_[way];
+    const double end = (double)(base_ + r.line.size() - 1);
+    while (r.next + 15 * bit_ < end) {
+        const size_t t = (size_t)std::lround(r.next);
+        if (frame(r, t) > 0) decide(way, t);
+        else r.next += 1;
+    }
+}
+void Decoder::decide(int way, size_t start) {
+    Reader& r = readers_[way];
     size_t best = start;
     double most = -1e9;
     for (size_t t = start; t <= start + (size_t)(bit_ * 0.8); t++) {
-        double v = frame(t);
+        double v = frame(r, t);
         if (v <= 0) continue;
-        for (int k = 1; k <= 5; k++) v += std::fabs(bit(t, k));
+        for (int k = 1; k <= 5; k++) v += std::fabs(bit(r, t, k).soft);
         // the next character helps to find this one
-        v += std::max({frame(t + (size_t)(7 * bit_)), frame(t + (size_t)std::lround(7.5 * bit_)), frame(t + (size_t)(8 * bit_))});
+        v += std::max({frame(r, t + (size_t)(7 * bit_)), frame(r, t + (size_t)std::lround(7.5 * bit_)), frame(r, t + (size_t)(8 * bit_))});
         if (v > most) { most = v; best = t; }
     }
-    uint8_t code = 0;
-    double q = 0, turn_n = 0;
+    Letter l{(double)best, 0, 0, 0, 0, false};
+    double turns = 0;
     C turn;
     for (int k = 0; k <= 6; k++) {
-        const double b = bit(best, k);
-        if (k >= 1 && k <= 5 && b > 0) code |= (uint8_t)(1 << (k - 1));
+        const Bit b = bit(r, best, k);
+        const bool mark = b.soft > 0;
+        if (k >= 1 && k <= 5 && mark) l.code |= (uint8_t)(1 << (k - 1));
+        l.clear += b.clear / 7;
+        l.score += std::min(1.0f, std::fabs(b.soft)) / 7;
+        if ((way == MARK_ONLY && !mark) || (way == SPACE_ONLY && mark)) continue;
         const size_t i = (size_t)std::lround((double)best + k * bit_) - base_;
-        if (i >= line_.size()) continue;
-        q += std::fabs(line_[i].ratio) / 7;
-        for (size_t j = i > 3 ? i - 2 : 1; j <= i + 2 && j < line_.size(); j++) {   // how fast the tone turns: how far off it is
-            const C x = b > 0 ? line_[j].m * std::conj(line_[j - 1].m) : line_[j].s * std::conj(line_[j - 1].s);
+        // how fast the tone turns: how far off it is
+        for (size_t j = i > 3 ? i - 2 : 1; j <= i + 2 && j < tones_.size(); j++) {
+            const C x = mark ? tones_[j].first * std::conj(tones_[j - 1].first) : tones_[j].second * std::conj(tones_[j - 1].second);
             const double w = std::abs(x);
-            if (w > 0) { turn += x / w * (double)std::fabs(line_[i].ratio); turn_n++; }
+            if (w > 0) { turn += x / w * (double)b.clear; turns++; }
         }
     }
-    next_ = (double)best + 6.55 * bit_;
-    quality_ += (q - quality_) * 0.25;
-    if (afc && q > 0.72 && quality_ > std::max(0.62, squelch) && turn_n) {
-        const double hz = std::arg(turn) / (2 * PI) * RATE / THIN;
-        drift_ = std::clamp(drift_ + std::clamp(hz, -20.0, 20.0) * 0.08, -60.0, 60.0);
+    // one tone alone looks clearer in noise than two compared: on the same scale, for the squelch
+    if (way == MARK_ONLY || way == SPACE_ONLY) l.clear = std::max(0.0f, 1 - (1 - l.clear) * 1.7f);
+    if (turns) { l.turn = std::arg(turn) / (2 * PI) * RATE / THIN; l.turned = true; }
+    r.next = (double)best + 6.55 * bit_;
+    r.letters.push_back(l);
+}
+void Decoder::print() {
+    // Every reader has read up to 16 bits ago. What is printed is 8 bits older (0.2 seconds), so that the choice can look ahead
+    const double now = (double)(base_ + tones_.size() - 1) - 24 * bit_;
+    // trust: the score of what was read, over the time; nothing read counts as nothing
+    for (auto& r : readers_) {
+        double here = 0;
+        for (auto& l : r.letters) { const double d = l.at - (now + 8 * bit_); if (d <= 0 && d > -7.5 * bit_) here = l.score; }
+        r.trust += (here - r.trust) * 0.12 / (7.5 * bit_);
     }
-    emit(code, q);
+    // The one that prints keeps a small lead, so that they do not take turns; a tone alone needs a clear lead, because in noise two tones
+    // know more than one; and a new signal starts with LEVELS
+    auto t = [&](int w) { return readers_[w].trust + (w == used_ ? 0.03 : 0) + (w == LEVELS && !open_ ? 0.05 : 0) - (w == MARK_ONLY || w == SPACE_ONLY ? 0.1 : 0); };
+    for (int w = 0; w < WAYS; w++) if (t(w) > t(used_)) used_ = w;
+    for (int w = 0; w < WAYS; w++) {
+        auto& q = readers_[w].letters;
+        while (!q.empty() && q.front().at < now) {
+            const Letter l = q.front();
+            if (w == used_ && l.at > printed_ + 5 * bit_) {
+                printed_ = l.at;
+                quality_ += (l.clear - quality_) * 0.25;
+                if (afc && l.clear > 0.72 && quality_ > std::max(0.62, squelch) && l.turned) drift_ = std::clamp(drift_ + std::clamp(l.turn, -20.0, 20.0) * 0.08, -60.0, 60.0);
+                emit(l.code, l.clear);
+            }
+            q.pop_front();
+        }
+    }
 }
 void Decoder::emit(uint8_t code, double q) {
     Heard h;

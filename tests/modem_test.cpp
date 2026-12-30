@@ -105,6 +105,52 @@ int main() {
         const double e = 100.0 * (double)distance(t, text) / (double)text.size();
         check(e < 1, "a neighbour 300 Hz up and 10 dB stronger: " + std::to_string(e) + "% wrong");
     }
+    auto wrong = [&](const std::vector<float>& v) { return 100.0 * (double)distance(read(v, s, M, S), text) / (double)text.size(); };
+    const std::string other = "NAME IS BOB ES QTH OHIO RIG 100W ANT DIPOLE UP 40 FT WX SUNNY 25 C HW CPY? ";
+    std::string others;
+    while (others.size() < 1800) others += other;
+    for (double off : {-200.0, -170.0, 200.0, 300.0}) {   // one of its tones may lie on one of ours; it says something else
+        auto v = sound(text, s, M, S), w = sound(others, s, M + off, S + off);
+        for (size_t i = 0; i < v.size() && i + 3000 < w.size(); i++) v[i] += 3.16f * w[i + 3000];
+        noise(v, 5, 3);
+        const double e = wrong(v);
+        check(e < 1, "another station " + std::to_string((int)off) + " Hz away and 10 dB stronger: " + std::to_string(e) + "% wrong");
+    }
+    {   // crashes of 10 ms, 20 times as strong as the signal, about three a second
+        auto v = sound(text, s, M, S);
+        noise(v, 5, 3);
+        std::mt19937 g(8);
+        std::normal_distribution<float> n;
+        for (size_t i = 0; i < v.size(); i += 2000 + g() % 4000) for (size_t j = i; j < i + 120 && j < v.size(); j++) v[j] += 20 * n(g);
+        const double e = wrong(v);
+        check(e < 8, "static crashes: " + std::to_string(e) + "% wrong");
+    }
+    {   // flutter: the strength of each tone changes about ten times a second, each on its own
+        const auto a = sound(text, s, M, S);
+        std::vector<float> v = a;
+        std::mt19937 g(6);
+        std::normal_distribution<double> n;
+        double w[2][12], c[2][12], d[2][12];
+        for (int p = 0; p < 2; p++) for (int k = 0; k < 12; k++) { w[p][k] = 2 * M_PI * 5 * n(g) / Decoder::RATE; c[p][k] = n(g) / std::sqrt(12); d[p][k] = n(g) / std::sqrt(12); }
+        std::vector<float> q(a.size());   // the same sound a quarter turn later (Hilbert), so that strength and phase both change
+        for (size_t i = 101; i + 101 < a.size(); i++) for (int k = -101; k <= 101; k += 2) q[i] += (float)(2 / (M_PI * k) * (0.54 + 0.46 * std::cos(M_PI * k / 101)) * a[(size_t)((long)i - k)]);
+        for (size_t i = 40; i < v.size(); i++) {
+            double x = 0;
+            for (int p = 0; p < 2; p++) {
+                double u = 0, z = 0;
+                for (int k = 0; k < 12; k++) {
+                    const double co = std::cos(w[p][k] * (double)i), si = std::sin(w[p][k] * (double)i);
+                    u += c[p][k] * co - d[p][k] * si;
+                    z += c[p][k] * si + d[p][k] * co;
+                }
+                x += (u * a[i - (size_t)(p * 34)] - z * q[i - (size_t)(p * 34)]) / 2;
+            }
+            v[i] = (float)x;
+        }
+        noise(v, 15, 3);
+        const double e = wrong(v);
+        check(e < 5, "flutter: " + std::to_string(e) + "% wrong");
+    }
     {
         std::vector<float> v(Decoder::RATE * 120, 0.0f);
         noise(v, 0, 5);

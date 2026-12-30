@@ -24,7 +24,7 @@ A free program for Windows to receive and send radioteletype (RTTY) on the ham b
 External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While it is on, OpenLogBook leaves the radio's COM port to OpenRTTY. Contacts made while OpenLogBook is closed wait, and are handed over later. No change to OpenLogBook is needed.
 
 ## What it does
-- Receives with filters for each tone, automatic threshold correction for selective fading, automatic frequency control, squelch, waterfall and tuning cross
+- Receives with filters for each tone, automatic threshold correction for selective fading, a limiter for static crashes, reading by the stronger tone in flutter and by one tone alone beside a strong station (it chooses by itself), automatic frequency control, squelch, waterfall and tuning cross
 - 45.45, 50, 75 and 100 baud; shifts of 170, 200, 425, 450 and 850 Hz; reverse; US and European figures; letters after a space (USOS)
 - Sends sound (AFSK) with little splatter outside the signal, or FSK over the DTR or RTS line of a COM port
 - Direct CAT for the Icom, Kenwood, Yaesu, Elecraft and other radios OpenLogBook knows, and flrig and rigctld
@@ -52,6 +52,7 @@ Test of the modem, on any computer with g++:
 - Operating, contests, AFSK and FSK, filters, levels: Ed Muns, W0YK, *RTTY Contesting*, [Contest University](https://www.contestuniversity.com/) 2014
 - Radios with a USB port, CAT, and keying with DTR and RTS: Bob Wilson, N6TV, [*Everything You Need to Know About USB and Serial Interfaces*](https://www.kkn.net/~n6tv/)
 - Automatic threshold correction: the work of Kok Chen, W7AY
+- Cutting static before the narrow filters, comparing the two tones, copying one tone alone (mark-only, space-only) and choosing the better of several receivers (diversity): long known methods of radio receivers and RTTY converters. The code for them in `src/modem.cpp` was written for OpenRTTY; none of it is taken from MMTTY or another RTTY program
 - Exchanges and dates of the ARRL RTTY Roundup, NAQP and Weekly RTTY Test: the contest modules of OpenLogBook
 
 ## License
