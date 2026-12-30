@@ -52,6 +52,8 @@ private:
     void tick();
     void slow_tick();
     void show_dials();
+    void receive_options();                                  // AFC and squelch, to the modem
+    void squelch_turned(bool done);
     void output_turned(int v, bool done);
     void input_turned(int v, bool done);
     void received(char c, bool own);
@@ -101,10 +103,11 @@ private:
     std::map<Str, HWND> fld_, lbl_;
     ui::Grid *form_ = nullptr;
     HWND rx_ = nullptr, txbox_ = nullptr, tx_btn_ = nullptr, dupe_ = nullptr, status_ = nullptr, clock_ = nullptr, lamp_ = nullptr, rig_lbl_ = nullptr, olb_lbl_ = nullptr, info_ = nullptr,
-         tone_lbl_ = nullptr, afc_ = nullptr, rev_ = nullptr, lock_ = nullptr, bank_ = nullptr, sends_ = nullptr, squelch_ = nullptr, count_ = nullptr;
+         tone_lbl_ = nullptr, afc_ = nullptr, rev_ = nullptr, lock_ = nullptr, bank_ = nullptr, sends_ = nullptr, count_ = nullptr;
     HWND macro_[MACROS] = {};
     // the dials under Sound: the sending level, and the recording level Windows has for the radio's input
-    Dial out_dial_, in_dial_;
+    Dial out_dial_, in_dial_, sq_dial_;                      // and the squelch
+    HWND sq_lbl_ = nullptr;
     HWND out_lbl_ = nullptr, in_lbl_ = nullptr;
     std::unique_ptr<snd::Output> in_level_;
     double in_tried_ = 0;

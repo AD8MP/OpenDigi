@@ -1,9 +1,10 @@
 # OpenRTTY version history
 
-Rules (the same as OpenLogBook's): a new feature adds 1 to the middle number and resets the last; a fix or small change adds 1 to the last number.
+Rules: a new feature adds 1 to the middle number and resets the last; an update to an existing feature, or a fix, adds 1 to the last number.
 
 | Version | Date | Kind | Change |
 |---|---|---|---|
+| 1.4.1 | 2026-12-30 | Update | Squelch is a dial too, at the right of Input |
 | 1.4.0 | 2026-12-30 | Feature | Two dials under Sound on the main window: Output, the sending level, and Input, the recording level of the radio in Windows |
 | 1.3.0 | 2026-12-30 | Feature | The program's icon is made from the picture of the start. The version is beside the name in the title. Settings > Sound has Test on the air, with a level that can be moved while it sends. A power for RTTY: the radio's own power is read, and put back when OpenRTTY closes |
 | 1.2.0 | 2026-12-30 | Feature | The picture `icons/openrtty.png` is shown at the start, in front for 5 seconds or until clicked, as in OpenLogBook |

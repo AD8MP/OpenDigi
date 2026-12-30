@@ -28,7 +28,7 @@ void App::start() {
         if (engine.sending()) { engine.stop_send(); engine.wait_sent(); }   // never leave the radio on the air
         try {
             store.set({{"level", std::to_string(std::max(1, out_dial_.value()))}, {"middle", std::to_string((int)std::lround(middle_))}, {"last_freq", u::trim(text(fld_["freq"]))}, {"tx_pwr", u::trim(text(fld_["pwr"]))},
-                       {"squelch", std::to_string(SendMessageW(squelch_, TBM_GETPOS, 0, 0))}, {"maximized", IsZoomed(hwnd) ? "1" : "0"}});
+                       {"squelch", std::to_string(sq_dial_.value())}, {"maximized", IsZoomed(hwnd) ? "1" : "0"}});
         } catch (std::exception& e) { error(this, e.what()); }
         engine.stop_listen();
         olb.stop();
@@ -125,7 +125,7 @@ void App::settings_changed(const Settings& was) {
     }
     if (changed({"shift", "reverse", "sideband"})) tune_sound(middle_);
     if (changed({"contest_id", "contest_exchange", "my_state", "my_name", "my_zone", "next_nr"})) contest_changed();
-    engine.options(store.on("afc"), 0.45 + 0.4 * (double)SendMessageW(squelch_, TBM_GETPOS, 0, 0) / 100);
+    receive_options();
     show_menu_state();
     show_dials();
 }
@@ -337,6 +337,7 @@ void App::show_dials() {
     }
     if (v >= 0 && !store.get("in_gain").empty()) v = store.num("in_gain");
     in_dial_.show(std::max(v, 0), v >= 0);
+    set_text(sq_lbl_, "Squelch\n" + std::to_string(sq_dial_.value()) + " %");
     set_text(in_lbl_, "Input\n" + (v < 0 ? Str("--") : std::to_string(in_dial_.value()) + " %"));
 }
 void App::output_turned(int v, bool done) {
@@ -347,6 +348,12 @@ void App::output_turned(int v, bool done) {
         out_save_ = 0;
         try { store.set("level", std::to_string(std::max(1, out_dial_.value()))); } catch (std::exception& e) { error(this, e.what()); }
     });
+}
+void App::receive_options() { engine.options(store.on("afc"), 0.45 + 0.4 * sq_dial_.value() / 100.0); }
+void App::squelch_turned(bool done) {
+    receive_options();
+    set_text(sq_lbl_, "Squelch\n" + std::to_string(sq_dial_.value()) + " %");
+    if (done) try { store.set("squelch", std::to_string(sq_dial_.value())); } catch (std::exception& e) { error(this, e.what()); }
 }
 void App::input_turned(int v, bool done) {
     if (!in_level_) return;
@@ -384,7 +391,7 @@ void App::slow_tick() {
     const Tones t = engine.heard_tones();
     set_text(tone_lbl_, u::fmt("M %4.0f  S %4.0f Hz", t.mark, t.space));
     if (!store.on("tx_lock")) tx_middle_ = t.middle();
-    engine.options(store.on("afc"), 0.45 + 0.4 * (double)SendMessageW(squelch_, TBM_GETPOS, 0, 0) / 100);
+    receive_options();
     set_text(clock_, u::utc_str("UTC %Y-%m-%d  %H:%M:%S"));
     const Contest& c = contest();
     set_text(sends_, c.key.empty() ? "" : c.title + "   you send: " + (c.rst ? "599 " : "") + exchange());
