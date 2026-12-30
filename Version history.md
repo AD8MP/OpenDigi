@@ -4,6 +4,7 @@ Rules: a new feature adds 1 to the middle number and resets the last; an update 
 
 | Version | Date | Kind | Change |
 |---|---|---|---|
+| 1.5.3 | 2026-12-30 | Update | LSB or LSB-D for sound on all bands, or USB-D when the Radio menu says so. The sideband no longer follows the band |
 | 1.5.2 | 2026-12-30 | Update | The sideband for sound follows the band: LSB or LSB-D on 40 m and longer, USB or USB-D on 30 m and shorter. The Radio menu can set it to always LSB-D or USB-D |
 | 1.5.1 | 2026-12-30 | Update | The radio goes to exactly the frequency of the menu or the Freq box, without an offset for the tones, and OpenRTTY shows and logs what the radio shows. Radio to RTTY leaves the frequency as it is |
 | 1.5.0 | 2026-12-30 | Feature | Without OpenLogBook on the computer, OpenRTTY downloads the callbook of the USA and Canada and the country list itself, from where OpenLogBook gets them, and renews them once a week. Settings > Lookup turns it off or updates at once. An OpenLogBook put elsewhere by its setup program is found |

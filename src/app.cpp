@@ -160,7 +160,7 @@ void App::contest_changed() {
 }
 
 // ---------------------------------------------------------------- tones
-bool App::inverted() { return mode_inverts(rig_.connected && !rig_.mode.empty() ? rig_.mode : side(dial_mhz())) != store.on("reverse"); }
+bool App::inverted() { return mode_inverts(rig_.connected && !rig_.mode.empty() ? rig_.mode : side()) != store.on("reverse"); }
 Tones App::tones(double middle) {
     const double half = store.num("shift") / 2.0;
     return inverted() ? Tones{middle + half, middle - half} : Tones{middle - half, middle + half};
@@ -189,10 +189,7 @@ double App::mark_mhz() {
 // the names radios have for LSB and USB with data, as in OpenLogBook's Voice Key. Each has its other side at the same place
 static const StrVec LSBS = {"LSB-D", "LSB-D1", "DATA-L", "DATA-LSB", "PKT-L", "PKTLSB", "PSK-L", "DIGL", "D-LSB", "LSB-DATA", "LSB"},
                     USBS = {"USB-D", "USB-D1", "DATA-U", "DATA-USB", "PKT-U", "PKTUSB", "PSK-U", "DIGU", "D-USB", "USB-DATA", "USB"};
-Str App::side(double mhz) {
-    const Str rule = store.get("side_rule");
-    return rule == "LSB" || rule == "USB" ? rule : mhz < 10 ? "LSB" : "USB";   // 40 m and longer, 30 m and shorter
-}
+Str App::side() { return store.get("side_rule") == "USB" ? "USB" : "LSB"; }   // "BAND", which 1.5.2 had, is LSB
 Str App::same_mode(const Str& s) {
     const StrVec &from = s == "USB" ? LSBS : USBS, &to = s == "USB" ? USBS : LSBS;
     for (size_t i = 0; i < from.size(); i++)
@@ -203,9 +200,9 @@ void App::tune_radio(double dial, bool preset) {
     if (!rig_.connected) { set_text(fld_["freq"], mhz_text(dial)); status("The radio is not connected: only the Freq box was changed."); return; }
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
     radio.set_freq(dial);
-    // the usual sideband of the band. One chosen on the radio stays as long as the band does
-    if (store.get("method") == "fsk" || store.get("side_rule") != "BAND" || (!preset && freq_to_band(dial) == freq_to_band(rig_.mhz))) return;
-    const Str m = same_mode(side(dial));
+    // the sideband for sound. One chosen on the radio stays as long as the band does
+    if (store.get("method") == "fsk" || (!preset && freq_to_band(dial) == freq_to_band(rig_.mhz))) return;
+    const Str m = same_mode(side());
     if (m.empty()) return;                                   // it is on that side, or in CW, FM ...
     radio.set_mode(m);
     radio.set_freq(dial);                                    // some radios move it with the mode
@@ -226,7 +223,7 @@ void App::radio_mode() {
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
     const bool fsk = store.get("method") == "fsk";
     static const StrVec F = {"RTTY", "FSK", "RTTY-L"};
-    const Str way = side(rig_.mhz);
+    const Str way = side();
     for (auto& want : fsk ? F : way == "USB" ? USBS : LSBS)
         for (auto& m : radio.modes()) if (u::upper(m) == want) {
             if (rig_.mode == m) { status("The radio is in " + m + "."); return; }

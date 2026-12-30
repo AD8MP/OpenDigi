@@ -182,7 +182,7 @@ private:
         hint(this, g, 6, 1, "RTTY is on the air all the time while it sends. Set the radio to the power it can bear for that, often half (page Radio). Press Test on the air, "
                             "best into a dummy load, watch the ALC meter of the radio, and move this level until the ALC just stops moving. It takes effect at once. "
                             "Too much level makes your signal wide.", 4);
-        choice(g, 7, "side_rule", "Sideband for sound", {{"By the band: LSB on 40 m and longer, USB on 30 m and shorter", "BAND"}, {"Always LSB-D", "LSB"}, {"Always USB-D", "USB"}}, 54);
+        choice(g, 7, "side_rule", "Sideband for sound", {{"LSB-D (usual for RTTY)", "LSB"}, {"USB-D", "USB"}}, 24);
         hint(this, g, 8, 1, "Radio to RTTY and the frequencies of the Radio menu put the radio on this side. The tones fit themselves to it, so your signal is right in both. A radio in plain LSB or USB "
                             "goes to its data mode for each message and back, as with OpenLogBook's Voice Key.", 3);
     }

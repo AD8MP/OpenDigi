@@ -98,8 +98,8 @@ private:
     void look_up();                              // who it is, as OpenLogBook does
     void looked_up(const Str& call, const Row& r, const StrVec& errors);
     void forget_station();                       // what the lookup filled in
-    void sideband(const Str& s);                 // the rule: BAND, LSB or USB
-    Str side(double mhz);                        // LSB or USB, for sound on this frequency
+    void sideband(const Str& s);                 // LSB or USB, on all bands
+    Str side();                                  // LSB or USB, for sound
     Str same_mode(const Str& side);              // the radio's mode on that side: LSB-D for USB-D, LSB for USB. "": none
     Str dupe(const Str& call, const Str& band);
     std::vector<Row> contest_contacts();
