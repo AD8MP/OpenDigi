@@ -1,0 +1,110 @@
+// The main window.
+#pragma once
+#include "shared/ui.h"
+#include "shared/paintbox.h"
+#include "contest.h"
+#include "engine.h"
+#include "macros.h"
+#include "olb.h"
+#include "radio.h"
+#include "store.h"
+
+class App : public ui::Window {
+public:
+    App();
+    void start();
+    bool pre_translate(MSG& m) override;
+    LRESULT handle(UINT msg, WPARAM wp, LPARAM lp) override;
+
+    Store store;
+    Radio radio;
+    Engine engine{radio};
+    Olb olb;
+
+    void status(const Str& s, bool bad = false);
+    void settings_changed(const Settings& was);  // starts again what needs it
+    void contest_changed();
+    void fill_macros();
+    void refresh_log();
+    const Contest& contest() const { return contest_by_key(store.get("contest")); }
+    Str exchange() const { return my_exchange(contest(), store.all(), store.num("next_nr")); }
+
+private:
+    // ---- app_ui.cpp: the window
+    void build_menu();
+    void build_ui();
+    void show_menu_state();
+    void draw_waterfall(Gdiplus::Graphics& g, int w, int h);
+    void draw_cross(Gdiplus::Graphics& g, int w, int h);
+    void add_text(const Str& s, COLORREF c);
+    void color_last(size_t n, COLORREF c, bool bold);
+    void theme_changed();
+    // ---- app.cpp
+    void tick();
+    void slow_tick();
+    void received(char c, bool own);
+    void word_done();
+    void clicked_word(LPARAM at);
+    void use_word(const Str& w);
+    // tones
+    bool inverted();
+    Tones tones(double middle);
+    void tune_sound(double middle);
+    void find_signal(double about, double reach);
+    void net_radio();                            // moves the radio so that the signal is at the usual tones
+    double mark_mhz();                           // where the mark is on the band
+    void tune_radio(double mark_mhz);
+    void radio_mode();
+    // sending
+    void press(int i);
+    void transmit(const Str& text, bool stay);
+    bool can_transmit();
+    void toggle_transmit();
+    void toggle_tune();                          // the mark alone, to set the level
+    void stop_sending();
+    void feed_typed();
+    Str expand(const Str& text, bool& log, bool& clear);
+    // contacts
+    Row form_row();
+    bool log_contact();
+    void clear_form();
+    void call_typed();
+    Str dupe(const Str& call, const Str& band);
+    std::vector<Row> contest_contacts();
+    void hand_over(const Row& q);                // to OpenLogBook
+    void hand_over_waiting();
+    void edit_contact();
+    void delete_contacts();
+    void export_file(bool cab);
+    void set_option(const Str& key, const Str& value);
+
+    std::map<Str, HWND> fld_, lbl_;
+    ui::Grid *form_ = nullptr;
+    HWND rx_ = nullptr, txbox_ = nullptr, tx_btn_ = nullptr, dupe_ = nullptr, status_ = nullptr, clock_ = nullptr, lamp_ = nullptr, rig_lbl_ = nullptr, olb_lbl_ = nullptr,
+         tone_lbl_ = nullptr, afc_ = nullptr, rev_ = nullptr, lock_ = nullptr, bank_ = nullptr, sends_ = nullptr, squelch_ = nullptr, count_ = nullptr;
+    HWND macro_[MACROS] = {};
+    PaintBox fall_, cross_box_, meter_;
+    ui::ListView log_, prev_;
+    HMENU menu_ = nullptr;
+    std::deque<std::vector<float>> pic_;         // the newest first
+    std::vector<rtty::Decoder::Cross> cross_pts_;
+    double noise_db_ = -90;
+    double middle_ = 2210, tx_middle_ = 2210;
+    bool was_inverted_ = false, was_sending_ = false, tuning_ = false, ending_ = false;
+    bool number_sent_ = false, typing_ = false;                        // Transmit is on: what is typed goes out
+    size_t typed_ = 0;                           // letters of the typing box that went out
+    int lines_ = 0;                              // line ends since the last letter
+    Str word_;                                   // the word that is coming in
+    Str time_on_, last_call_, own_;              // own_: what the form got by itself
+    double tune_until_ = 0, status_until_ = 0, last_retry_ = 0, last_status_ = 0;
+    Str last_told_;
+    std::set<Str> flying_;                       // contacts on their way to OpenLogBook
+    std::vector<Row> remote_;                    // the contest's log in OpenLogBook
+    Str contest_log_;
+    RadioState rig_;
+};
+void open_settings(App* app, int page = 0);
+void open_macros(App* app);
+void open_contest_settings(App* app);
+void open_guide(App* app);
+bool edit_row(App* app, Row& q);

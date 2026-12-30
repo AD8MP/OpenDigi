@@ -1,0 +1,55 @@
+# OpenRTTY
+
+A free program for Windows to receive and send radioteletype (RTTY) on the ham bands. It looks and works like [OpenLogBook](https://github.com/AD8MP/OpenLogBook), controls your radio, and puts your contacts in OpenLogBook's log.
+
+![OpenRTTY](docs/openrtty.png)
+
+## Start
+1. Put `openrtty.exe` in a folder of your own, not `Program Files`, and run it. Nothing has to be installed.
+2. **Settings > Station**: your callsign, name, state and grid.
+3. **Settings > Sound**: the sound input and output of your radio, often *USB Audio CODEC*.
+4. **Settings > Radio**: your radio and its COM port, then **Test connection**.
+5. **Settings > Keying**: sound (AFSK) or FSK, and how the radio goes on the air.
+6. Press **Radio to RTTY**, tune to the RTTY part of a band, and click between the two lines of a signal.
+
+**Help > User's Guide** explains the rest. Try sending with a dummy load first.
+
+## With OpenLogBook
+| For | Turn on in OpenLogBook | In OpenRTTY |
+|---|---|---|
+| Everyday contacts, into the main log | Tools > WSJT-X / JTDX link | on from the start (UDP 127.0.0.1:2237) |
+| ARRL RTTY Roundup, NAQP RTTY and Weekly RTTY Test, into the log of their contest window; dupes; earlier contacts with a station | Network > Server | Settings > OpenLogBook: the four digits it shows |
+
+While the WSJT-X link is on, OpenLogBook leaves the radio's COM port to OpenRTTY. Contacts made while OpenLogBook is closed wait, and are handed over later. No change to OpenLogBook is needed.
+
+## What it does
+- Receives with filters for each tone, automatic threshold correction for selective fading, automatic frequency control, squelch, waterfall and tuning cross
+- 45.45, 50, 75 and 100 baud; shifts of 170, 200, 425, 450 and 850 Hz; reverse; US and European figures; letters after a space (USOS)
+- Sends sound (AFSK) with little splatter outside the signal, or FSK over the DTR or RTS line of a COM port
+- Direct CAT for the Icom, Kenwood, Yaesu, Elecraft and other radios OpenLogBook knows, and flrig and rigctld
+- Three sets of twelve messages, on F1 to F12; typing ahead; a click on a word fills the form
+- Contests: ARRL RTTY Roundup, NAQP RTTY, Weekly RTTY Test, CQ WW RTTY, CQ WPX RTTY, and two free forms for others
+- Exports ADIF and Cabrillo
+- A time limit for one transmission. Esc stops at once
+
+## Your files
+Settings and contacts are in the folder `data` beside `openrtty.exe`: `settings.json` and `contacts.jsonl`. Copy that folder to make a backup. It is never put in the source repository.
+
+## Build
+Windows: install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`) and run `build.bat`. Linux: `apt install mingw-w64`, then `./build.sh`.
+
+Test of the modem, on any computer with g++:
+
+    g++ -O2 -std=c++17 -Isrc tests/modem_test.cpp src/modem.cpp -o modem_test && ./modem_test
+
+`src/shared` holds files from OpenLogBook (toolkit, radio control, sound). Changes made to them for OpenRTTY are marked in the code or in `Version history.md`.
+
+## How RTTY works, and where that comes from
+- Five-bit code of ITA2, in its American form (US-TTY); start bit, five bits, 1.5 stop bits; 45.45 baud; 170 Hz shift; mark is the higher radio frequency. In LSB sound mark is 2125 Hz and space 2295 Hz. [ITA2 at Crypto Museum](https://www.cryptomuseum.com/ref/ita2/)
+- Operating, contests, AFSK and FSK, filters, levels: Ed Muns, W0YK, *RTTY Contesting*, [Contest University](https://www.contestuniversity.com/) 2014
+- Radios with a USB port, CAT, and keying with DTR and RTS: Bob Wilson, N6TV, [*Everything You Need to Know About USB and Serial Interfaces*](https://www.kkn.net/~n6tv/)
+- Automatic threshold correction: the work of Kok Chen, W7AY
+- Exchanges and dates of the ARRL RTTY Roundup, NAQP and Weekly RTTY Test: the contest modules of OpenLogBook
+
+## License
+Copyright (C) 2026 AD8MP. GNU General Public License v3.0, see `LICENSE`. Parts made by others are in `THIRD-PARTY-NOTICES.txt`.

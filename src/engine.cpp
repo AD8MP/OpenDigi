@@ -1,0 +1,254 @@
+#include "engine.h"
+#include "shared/sound.h"
+#include <mmsystem.h>
+#include <utility>
+
+rtty::Settings modem_settings(const Settings& s) {
+    rtty::Settings m;
+    m.baud = u::to_double(u::get(s, "baud")).value_or(45.45);
+    m.shift = u::to_double(u::get(s, "shift")).value_or(170);
+    m.stop = u::to_double(u::get(s, "stop")).value_or(1.5);
+    m.ita2 = u::get(s, "ita2") == "1";
+    m.usos_rx = u::get(s, "usos_rx") == "1";
+    m.usos_tx = u::get(s, "usos_tx") == "1";
+    return m;
+}
+static snd::Device device(bool input, const Str& id) {
+    auto v = snd::devices(input);
+    for (auto& d : v) if (d.id == id) return d;
+    if (id.empty()) throw snd::SoundError("Choose the sound " + Str(input ? "input" : "output") + " of the radio in Settings > Sound");
+    throw snd::SoundError("The sound " + Str(input ? "input" : "output") + " of the radio is not there. Is it connected and turned on?");
+}
+struct Com { Com() { CoInitializeEx(nullptr, COINIT_MULTITHREADED); } ~Com() { CoUninitialize(); } };
+
+// ---------------------------------------------------------------- receive
+void Engine::listen(const Settings& s, const Str& id) {
+    stop_listen();
+    stop_rx_ = false;
+    rx_ = std::thread([this, s, id]() { hear(s, id); });
+}
+void Engine::stop_listen() {
+    stop_rx_ = true;
+    if (rx_.joinable()) rx_.join();
+    level_ = quality_ = 0;
+    receiving_ = false;
+}
+void Engine::tune(Tones t) { std::lock_guard<std::mutex> g(mx_); want_ = now_ = t; retune_ = true; }
+Tones Engine::heard_tones() { std::lock_guard<std::mutex> g(mx_); return now_; }
+std::vector<rtty::Heard> Engine::take_text() { std::lock_guard<std::mutex> g(mx_); return std::exchange(text_, {}); }
+std::vector<std::vector<float>> Engine::take_rows() { std::lock_guard<std::mutex> g(mx_); return std::exchange(rows_, {}); }
+std::vector<rtty::Decoder::Cross> Engine::cross() { std::lock_guard<std::mutex> g(mx_); return cross_; }
+double Engine::find(double about, double shift, double reach) { std::lock_guard<std::mutex> g(mx_); return spec_ ? spec_->find(about, shift, reach) : 0; }
+Str Engine::listen_problem() { std::lock_guard<std::mutex> g(mx_); return rx_problem_; }
+
+void Engine::hear(Settings s, Str id) {
+    Com com;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    const int RATE = rtty::Decoder::RATE;
+    while (!stop_rx_) {
+        try {
+            snd::Recorder in(device(true, id), RATE, 50, 120);   // 6 seconds: nothing is lost while the computer is busy
+            Tones t;
+            { std::lock_guard<std::mutex> g(mx_); rx_problem_.clear(); t = want_; retune_ = false; spec_ = std::make_unique<rtty::Spectrum>(); }
+            rtty::Decoder d(modem_settings(s), t.mark, t.space);
+            snd::Samples got;
+            std::vector<float> f;
+            bool muted = false;
+            while (!stop_rx_) {
+                int peak = 0;
+                in.take(got, peak);
+                if (got.size() > (size_t)RATE * 20) got.erase(got.begin(), got.end() - RATE);   // the computer slept. A shorter delay is made good: decoding is much faster than the sound
+                in.lost = false;
+                if (retune_.exchange(false)) { { std::lock_guard<std::mutex> g(mx_); t = want_; } d.tune(t.mark, t.space); }
+                d.afc = afc_;
+                d.squelch = squelch_;
+                if (got.empty()) { Sleep(15); continue; }
+                level_ = std::max(peak / 32768.0, level_ * 0.85);
+                f.resize(got.size());
+                for (size_t i = 0; i < f.size(); i++) f[i] = got[i] / 32768.0f;
+                got.clear();
+                if (sending_) muted = true;                          // our own signal is not decoded, but it is seen
+                else {
+                    if (muted) { d.tune(d.mark(), d.space()); muted = false; }
+                    d.feed(f.data(), f.size());
+                }
+                std::lock_guard<std::mutex> g(mx_);
+                spec_->feed(f.data(), f.size());
+                for (auto& r : spec_->rows) rows_.push_back(std::move(r));
+                spec_->rows.clear();
+                if (rows_.size() > 200) rows_.erase(rows_.begin(), rows_.end() - 200);
+                for (auto& h : d.take()) if (h.c) text_.push_back(h);
+                cross_.assign(d.cross.begin(), d.cross.end());
+                if (!retune_) now_ = {d.mark(), d.space()};
+                quality_ = d.quality();
+                receiving_ = d.receiving() && !sending_;
+            }
+        } catch (std::exception& e) {
+            { std::lock_guard<std::mutex> g(mx_); rx_problem_ = e.what(); }
+            level_ = quality_ = 0;
+            receiving_ = false;
+            for (int i = 0; i < 30 && !stop_rx_; i++) Sleep(100);    // it may be plugged in again
+        }
+    }
+}
+
+// ---------------------------------------------------------------- send
+bool Engine::send(const Settings& s, const Str& id, Tones t, const Out& o) {
+    if (sending_) return false;
+    wait_sent();
+    {
+        std::lock_guard<std::mutex> g(mx_);
+        queue_.assign(o.text.begin(), o.text.end());
+        sent_.clear();
+        tx_problem_.clear();
+    }
+    quit_ = false;
+    stay_ = o.stay;
+    sending_ = true;
+    tx_ = std::thread([this, s, id, t]() { talk(s, id, t); });
+    return true;
+}
+void Engine::type(const Str& text) { std::lock_guard<std::mutex> g(mx_); queue_.insert(queue_.end(), text.begin(), text.end()); }
+size_t Engine::waiting() { std::lock_guard<std::mutex> g(mx_); return queue_.size(); }
+Str Engine::take_sent() { std::lock_guard<std::mutex> g(mx_); return std::exchange(sent_, {}); }
+Str Engine::send_problem() { std::lock_guard<std::mutex> g(mx_); return std::exchange(tx_problem_, {}); }
+
+namespace {
+// FSK: the line is set bit by bit at the right moments. Windows wakes a thread up to a millisecond late, so the last part is waited out
+class Keyer {
+public:
+    Keyer(Radio& r, const rtty::Settings& s) : r_(r), bit_(1 / s.baud), stop_(s.stop), log_(u::env("OPENRTTY_KEY_TEST")) { timeBeginPeriod(1); at_ = u::mono_seconds(); }
+    ~Keyer() {
+        r_.key(false);
+        timeEndPeriod(1);
+        if (!log_.empty()) u::write_file(log_, seen_);
+    }
+    void code(uint8_t c) {
+        if (at_ < u::mono_seconds() - 0.01) at_ = u::mono_seconds();
+        set(true, 1);
+        for (int i = 0; i < 5; i++) set(!(c >> i & 1), 1);
+        set(false, stop_);
+    }
+    void idle(double seconds) { at_ = std::max(at_, u::mono_seconds()); set(false, seconds / bit_); }
+private:
+    void set(bool space, double bits) {
+        if (space != last_ && !r_.key(space) && log_.empty()) throw CatError("The FSK line could not be set. Look at Settings > Keying");
+        if (!log_.empty()) seen_ += u::fmt("%.6f %d\n", u::mono_seconds(), space ? 1 : 0);
+        last_ = space;
+        at_ += bits * bit_;
+        for (;;) {
+            const double left = at_ - u::mono_seconds();
+            if (left <= 0) break;
+            if (left > 0.003) Sleep((DWORD)((left - 0.002) * 1000));
+        }
+    }
+    Radio& r_;
+    double bit_, stop_, at_;
+    bool last_ = false;
+    Str log_, seen_;
+};
+}  // namespace
+
+void Engine::talk(Settings s, Str id, Tones t) {
+    Com com;
+    const rtty::Settings m = modem_settings(s);
+    const bool fsk = u::get(s, "method") == "fsk", diddle = u::get(s, "diddle") == "1";
+    const double limit = std::clamp(u::to_double(u::get(s, "tx_limit")).value_or(300), 10.0, 1800.0);
+    const double delay = std::clamp(u::to_double(u::get(s, "tx_delay")).value_or(80), 0.0, 2000.0) / 1000;
+    bool keyed = false;
+    auto problem = [this](const Str& e) { std::lock_guard<std::mutex> g(mx_); if (tx_problem_.empty()) tx_problem_ = e; };
+    radio_.hold(true);
+    try {
+        SetThreadPriority(GetCurrentThread(), fsk ? THREAD_PRIORITY_TIME_CRITICAL : THREAD_PRIORITY_HIGHEST);
+        rtty::Encoder enc;
+        std::deque<std::pair<uint8_t, char>> codes;           // and the letter that is out when this code is
+        double began = u::mono_seconds();
+        // the next code: of the text, or an idle signal; -1: nothing, all is sent
+        auto next = [&](char& c) -> int {
+            c = 0;
+            if (codes.empty()) {
+                std::lock_guard<std::mutex> g(mx_);
+                while (codes.empty() && !queue_.empty()) {
+                    const char x = queue_.front();
+                    queue_.pop_front();
+                    if (x == '\n') { codes.push_back({rtty::CR, 0}); codes.push_back({rtty::LF, '\n'}); break; }
+                    const auto v = enc.put(x, m);
+                    for (size_t i = 0; i < v.size(); i++) codes.push_back({v[i], i + 1 == v.size() ? x : 0});
+                }
+            }
+            if (!codes.empty()) { const auto x = codes.front(); codes.pop_front(); c = x.second; return x.first; }
+            if (!stay_) return -1;
+            return -2;
+        };
+        auto went = [&](char c) { if (c) { std::lock_guard<std::mutex> g(mx_); sent_ += (char)(c >= 'a' && c <= 'z' ? c - 32 : c); } };
+        auto over = [&]() { if (u::mono_seconds() - began < limit) return false; problem(u::fmt("Stopped after %.0f seconds on the air, the time limit in Settings > Keying.", limit)); return true; };
+        const int lead = 3;                                   // shifts first: the other decoder finds its place
+        if (fsk) {
+            Keyer k(radio_, m);
+            keyed = true;
+            radio_.ptt(true);
+            k.idle(delay + 0.05);
+            for (int i = 0; i < lead && !quit_; i++) k.code(rtty::LTRS);
+            while (!quit_ && !over()) {
+                if (carrier_) { k.idle(0.1); continue; }
+                char c;
+                const int x = next(c);
+                if (x == -1) break;
+                if (x == -2 && !diddle) { k.idle(0.05); enc.reset(); continue; }
+                if (x == -2) enc.reset();                     // idle signals are letter shifts
+                k.code(x == -2 ? (uint8_t)rtty::LTRS : (uint8_t)x);
+                went(c);
+            }
+            if (!quit_) k.idle(0.05);
+        } else {
+            const int RATE = 48000;
+            snd::Stream out(device(false, id), RATE, 20, 24);
+            keyed = true;
+            radio_.ptt(true);
+            const double t0 = u::mono_seconds();
+            while (!quit_ && u::mono_seconds() - t0 < delay) Sleep(5);
+            rtty::Modulator mod(RATE, m, t.mark, t.space);
+            std::vector<float> f;
+            const float gain = (float)(32000 * std::clamp(u::to_double(u::get(s, "level")).value_or(50), 1.0, 100.0) / 100);
+            auto play = [&]() {
+                std::vector<int16_t> p(f.size());
+                for (size_t i = 0; i < f.size(); i++) p[i] = (int16_t)(f[i] * gain);
+                out.put(p.data(), p.size());
+                f.clear();
+            };
+            mod.start(f, 0.06);
+            for (int i = 0; i < lead; i++) mod.code(rtty::LTRS, f);
+            while (!quit_ && !over()) {
+                while (f.empty() && out.queued() > 0.22 && !quit_) Sleep(4);
+                if (carrier_) { mod.idle(f, 0.05); play(); continue; }
+                char c;
+                const int x = next(c);
+                if (x == -1) break;
+                if (x == -2) enc.reset();
+                if (x == -2 && !diddle) mod.idle(f, 0.05);
+                else mod.code(x == -2 ? (uint8_t)rtty::LTRS : (uint8_t)x, f);
+                play();
+                went(c);
+            }
+            if (!quit_) {
+                mod.idle(f, 0.03);
+                mod.finish(f);
+                f.insert(f.end(), RATE / 50, 0.0f);
+                play();
+                out.flush();
+                while (!quit_ && out.queued() > 0) Sleep(5);
+                Sleep(40);                                    // the sound card is a little behind
+            }
+            if (out.gaps) problem("The sound stopped for a moment while sending. Close other programs if this happens again.");
+        }
+    } catch (std::exception& e) { problem(e.what()); }
+    // whatever happened: off the air
+    for (int i = 0; keyed && i < 10; i++) {
+        try { radio_.ptt(false); keyed = false; }
+        catch (std::exception& e) { if (i == 9) problem(Str("The radio could not be put back to receive: ") + e.what() + ". STOP IT AT THE RADIO."); Sleep(150); }
+    }
+    radio_.hold(false);
+    carrier_ = false;
+    { std::lock_guard<std::mutex> g(mx_); queue_.clear(); }
+    sending_ = false;
+}

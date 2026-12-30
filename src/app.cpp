@@ -1,0 +1,651 @@
+// The main window: what happens in it.
+#include "app.h"
+#include "shared/bands.h"
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+using namespace ui;
+
+App::App() {
+    store.load();
+    set_theme(store.get("color_scheme"), store.on("night"));
+    create("OpenRTTY", 1240, 800, nullptr, true, false, 1000, 660);
+    build_menu();
+    build_ui();
+}
+void App::start() {
+    const Settings was = store.all();
+    middle_ = store.get("middle").empty() ? 2125 + store.num("shift") / 2.0 : store.num("middle");
+    tx_middle_ = middle_;
+    fill_macros();
+    contest_changed();
+    show_menu_state();
+    refresh_log();
+    theme_changed();
+    tune_sound(middle_);
+    on_close = [this]() {
+        if (engine.sending()) { engine.stop_send(); engine.wait_sent(); }   // never leave the radio on the air
+        try {
+            store.set({{"middle", std::to_string((int)std::lround(middle_))}, {"last_freq", u::trim(text(fld_["freq"]))}, {"tx_pwr", u::trim(text(fld_["pwr"]))},
+                       {"squelch", std::to_string(SendMessageW(squelch_, TBM_GETPOS, 0, 0))}, {"maximized", IsZoomed(hwnd) ? "1" : "0"}});
+        } catch (std::exception& e) { error(this, e.what()); }
+        engine.stop_listen();
+        olb.stop();
+        radio.stop();
+        return true;
+    };
+    on_destroy = []() { PostQuitMessage(0); };
+    settings_changed({});
+    show(store.on("maximized") ? SW_SHOWMAXIMIZED : SW_SHOW);
+    set_timer(40, [this]() { tick(); });
+    set_timer(300, [this]() { slow_tick(); });
+    slow_tick();
+    SetFocus(fld_["call"]);
+    if (!store.problem.empty()) warn(this, store.problem);
+    if (store.get("station_callsign").empty()) {
+        info(this, "Welcome to OpenRTTY!\n\nEnter your station first. Then choose the sound devices of your radio on the page Sound, and the radio on the page Radio.");
+        open_settings(this, 0);
+    }
+}
+void App::status(const Str& s, bool bad) {
+    set_text(status_, s);
+    if (bad) color(status_, ink(RGB(0xb0, 0, 0)));
+    else uncolor(status_);
+    status_until_ = u::mono_seconds() + 15;
+}
+
+// ---------------------------------------------------------------- settings
+void App::settings_changed(const Settings& was) {
+    const Settings now = store.all();
+    auto changed = [&](const StrVec& keys) {
+        for (auto& k : keys) if (was.empty() || u::get(was, k) != u::get(now, k)) return true;
+        return false;
+    };
+    if (changed({"rig_type", "rig_host", "rig_port", "cat_model", "cat_port", "cat_baud", "cat_civ", "cat_stopbits", "cat_dtr", "cat_rts", "cat_poll_ms", "ptt", "ptt_port", "method",
+                 "fsk_port", "fsk_line", "fsk_invert"})) {
+        radio.start(now);
+        const Str p = radio.line_problem();
+        if (!p.empty()) status(p, true);
+    }
+    if (changed({"sound_in", "baud", "shift", "ita2", "usos_rx"})) engine.listen(now, u::get(now, "sound_in"));
+    if (changed({"olb_on", "olb_addr", "olb_port", "net_on", "net_host", "net_code", "station_callsign", "my_gridsquare"})) {
+        flying_.clear();
+        remote_.clear();
+        Olb::Hooks h;
+        h.state = [this]() { last_retry_ = 0; slow_tick(); };
+        h.logged = [this](const Str& id, bool ok, const Str& why) {
+            flying_.erase(id);
+            Row* q = store.find(id);
+            if (!q) return;
+            if (ok) {
+                (*q)["_state"] = "sent";
+                try { store.save_contacts(); } catch (std::exception& e) { error(this, e.what()); }
+                status(u::get(*q, "call") + (u::get(*q, "_to").empty() ? " was given to OpenLogBook." : " is in OpenLogBook's log " + u::get(*q, "_to") + "."));
+            } else status(u::get(*q, "call") + " is kept here and waits for OpenLogBook: " + why + ".", true);
+            refresh_log();
+        };
+        h.contest_rows = [this](const Str& log, const std::vector<Row>& rows) {
+            if (log != contest_log_) return;
+            remote_ = rows;
+            long long top = 0;
+            for (auto& r : rows) top = std::max(top, u::to_int(u::get(r, "stx")).value_or(0));
+            if (number_sent_ && top >= store.num("next_nr")) store.set("next_nr", std::to_string(top + 1));
+            call_typed();
+            slow_tick();
+        };
+        h.previous = [this](const Str& call, const std::vector<Row>& rows) {
+            if (u::upper(u::trim(text(fld_["call"]))) != call) return;
+            std::vector<StrVec> v;
+            Str name;
+            for (auto& r : rows) {
+                const Str m = u::get(r, "submode").empty() ? u::get(r, "mode") : u::get(r, "submode");
+                v.push_back({fmt_date(u::get(r, "qso_date")), fmt_time(u::get(r, "time_on")), u::get(r, "band"), m, u::get(r, "rst_rcvd")});
+                if (name.empty()) name = u::split(u::get(r, "name") + " ", ' ')[0];
+            }
+            prev_.set_rows(v);
+            if (!name.empty() && u::trim(text(fld_["name"])).empty() && !contest().name) set_text(fld_["name"], u::upper(name));
+        };
+        olb.start(now, h);
+        if (!contest_log_.empty()) olb.watch_contest(contest_log_);
+    }
+    if (changed({"shift", "reverse"})) tune_sound(middle_);
+    if (changed({"contest_id", "contest_exchange", "my_state", "my_name", "my_zone", "next_nr"})) contest_changed();
+    engine.options(store.on("afc"), 0.45 + 0.4 * (double)SendMessageW(squelch_, TBM_GETPOS, 0, 0) / 100);
+    show_menu_state();
+}
+void App::set_option(const Str& key, const Str& value) {
+    const Settings was = store.all();
+    store.set(key, value);
+    if (key == "tx_lock") tx_middle_ = middle_;
+    settings_changed(was);
+}
+void App::contest_changed() {
+    const Contest& c = contest();
+    contest_log_ = c.olb.empty() ? Str() : contest_log(c, u::to_epoch(u::utc_now()));
+    remote_.clear();
+    olb.watch_contest(store.on("net_on") ? contest_log_ : Str());
+    const bool any = c.key.empty();
+    auto on = [&](const Str& k, bool x) { enable(fld_[k], x); if (!x) set_text(fld_[k], ""); };
+    number_sent_ = c.sends == Contest::NR || (c.sends == Contest::QTH_OR_NR && u::is_digits(exchange()));
+    on("stx", number_sent_);
+    on("srx", c.nr);
+    on("qth", any || c.qth);
+    on("zone", any || c.zone);
+    on("exch", any || c.text);
+    fill_macros();
+    show_menu_state();
+    clear_form();
+    slow_tick();
+}
+
+// ---------------------------------------------------------------- tones
+bool App::inverted() { return mode_inverts(rig_.connected && !rig_.mode.empty() ? rig_.mode : store.get("sideband")) != store.on("reverse"); }
+Tones App::tones(double middle) {
+    const double half = store.num("shift") / 2.0;
+    return inverted() ? Tones{middle + half, middle - half} : Tones{middle - half, middle + half};
+}
+void App::tune_sound(double middle) {
+    const double half = store.num("shift") / 2.0;
+    middle_ = std::clamp(middle, 300 + half, 3300 - half);
+    was_inverted_ = inverted();
+    engine.tune(tones(middle_));
+    fall_.redraw();
+}
+void App::find_signal(double about, double reach) {
+    const double f = engine.find(about, store.num("shift"), reach);
+    if (f) { tune_sound(f); status(u::fmt("Listening to the signal at %.0f Hz.", f)); }
+    else status("No RTTY signal is found in what the radio hears now.");
+}
+double App::mark_mhz() {
+    if (!rig_.connected) return u::to_double(text(fld_["freq"])).value_or(0);
+    const double mark = engine.heard_tones().mark, sign = mode_inverts(rig_.mode) ? 1 : -1;
+    if (fsk_mode(rig_.mode)) return rig_.mhz + sign * (mark - 2125) / 1e6;   // the radio shows the mark
+    if (sound_mode(rig_.mode)) return rig_.mhz + sign * mark / 1e6;
+    return rig_.mhz;
+}
+void App::tune_radio(double mark) {
+    if (!rig_.connected) { set_text(fld_["freq"], mhz_text(mark)); status("The radio is not connected: only the Freq box was changed."); return; }
+    if (engine.sending()) { status("The radio is transmitting.", true); return; }
+    const double t = engine.heard_tones().mark, sign = mode_inverts(rig_.mode) ? 1 : -1;
+    radio.set_freq(fsk_mode(rig_.mode) ? mark - sign * (t - 2125) / 1e6 : sound_mode(rig_.mode) ? mark - sign * t / 1e6 : mark);
+}
+void App::net_radio() {
+    if (!rig_.connected) { status("The radio is not connected.", true); return; }
+    if (!fsk_mode(rig_.mode) && !sound_mode(rig_.mode)) { status("Press Radio to RTTY first: the radio is in " + rig_.mode + ".", true); return; }
+    const double at = mark_mhz();
+    // with FSK the mark is at 2125 Hz in either case. With sound the pair of tones has its lower one there
+    const bool up = fsk_mode(rig_.mode) && inverted();
+    tune_sound(2125 + store.num("shift") / 2.0 * (up ? -1 : 1));
+    tune_radio(at);
+}
+void App::radio_mode() {
+    if (!rig_.connected) { status("The radio is not connected.", true); return; }
+    if (engine.sending()) { status("The radio is transmitting.", true); return; }
+    const bool fsk = store.get("method") == "fsk";
+    static const StrVec F = {"RTTY", "FSK", "RTTY-L"}, A = {"LSB-D", "PKTLSB", "DATA-L", "DATA-LSB", "LSB-D1", "PKT-L", "DIGL", "D-LSB", "LSB"};
+    for (auto& want : fsk ? F : A)
+        for (auto& m : radio.modes()) if (u::upper(m) == want) {
+            if (rig_.mode == m) { status("The radio is in " + m + "."); return; }
+            // the station that is heard stays: its mark moves to the usual tone, and the dial with it
+            const double at = mark_mhz(), half = store.num("shift") / 2.0, sign = mode_inverts(m) ? 1 : -1;
+            const bool inv = mode_inverts(m) != store.on("reverse");
+            middle_ = 2125 + (fsk && inv ? -half : half);
+            const double tone = middle_ + (inv ? half : -half);
+            radio.set_mode(m);
+            radio.set_freq(fsk ? at - sign * (tone - 2125) / 1e6 : at - sign * tone / 1e6);
+            tune_sound(middle_);
+            status("The radio is set to " + m + ".");
+            return;
+        }
+    radio.set_mode(fsk ? "RTTY" : "LSB");
+}
+
+// ---------------------------------------------------------------- what comes in
+void App::tick() {
+    const bool sending = engine.sending();
+    for (auto& h : engine.take_text()) received(h.c, false);
+    for (char c : engine.take_sent()) received(c, true);
+    if (was_sending_ && !sending) {
+        if (word_.size()) word_.clear();
+        const Str p = engine.send_problem();
+        if (!p.empty()) status(p, true);
+        else status("Receiving.");
+        typing_ = ending_ = tuning_ = false;
+        set_text(tx_btn_, "Transmit (Ctrl+T)");
+        if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", theme.text); lines_ = 1; }
+    }
+    if (sending != was_sending_) { was_sending_ = sending; last_status_ = 0; slow_tick(); }
+    if (tuning_ && u::mono_seconds() > tune_until_) stop_sending();
+    if (typing_) feed_typed();
+    auto rows = engine.take_rows();
+    if (!rows.empty()) {
+        for (auto& r : rows) {
+            std::vector<float> s(r.begin() + 110, r.begin() + 1100);
+            std::nth_element(s.begin(), s.begin() + s.size() / 2, s.end());
+            noise_db_ += (std::max(-105.0f, s[s.size() / 2]) + 3 - noise_db_) * (noise_db_ == -90 ? 1 : 0.05);
+            pic_.push_front(std::move(r));
+        }
+        while (pic_.size() > 90) pic_.pop_back();
+        cross_pts_ = engine.cross();
+        fall_.redraw();
+        cross_box_.redraw();
+        meter_.redraw();
+    }
+}
+void App::received(char c, bool own) {
+    if (c == '\r' || c == '\a') return;
+    const COLORREF col = own ? ink(RGB(0xb2, 0x3b, 0x3b)) : theme.text;
+    const bool part = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/';
+    if (!part && !own) word_done();
+    if (c == '\n') {
+        if (lines_ < 2 && GetWindowTextLengthW(rx_)) { add_text("\r\n", col); lines_++; }   // no more than one empty line
+        word_.clear();
+        return;
+    }
+    lines_ = 0;
+    add_text(Str(1, c), col);
+    if (part && !own) word_ += c;
+    if (word_.size() > 20) word_.clear();
+}
+void App::word_done() {   // callsigns stand out, and tell whether they were worked before
+    const Str w = std::exchange(word_, "");
+    if (!looks_like_call(w) || w == u::upper(store.get("station_callsign"))) return;
+    const Str band = freq_to_band(u::fmt("%.6f", mark_mhz()));
+    const bool worked = !dupe(w, band).empty();
+    color_last(w.size(), ink(worked ? RGB(0x90, 0x90, 0x90) : RGB(0x1f, 0x5f, 0xae)), !worked);
+}
+void App::clicked_word(LPARAM at) {
+    POINTL p{(short)LOWORD(at), (short)HIWORD(at)};
+    const LONG i = (LONG)SendMessageW(rx_, EM_CHARFROMPOS, 0, (LPARAM)&p);
+    if (i < 0) return;
+    const LONG from = std::max(0L, i - 24);
+    wchar_t b[64] = L"";
+    TEXTRANGEW r{{from, i + 24}, b};
+    const LONG n = (LONG)SendMessageW(rx_, EM_GETTEXTRANGE, 0, (LPARAM)&r);
+    auto part = [](wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'/'; };
+    LONG a = i - from, z = a;
+    if (a >= n || !part(b[a])) return;
+    while (a > 0 && part(b[a - 1])) a--;
+    while (z < n && part(b[z])) z++;
+    use_word(u::N(std::wstring(b + a, b + z)));
+}
+void App::use_word(const Str& w) {   // a click on a word puts it in the box where it belongs
+    const Contest& c = contest();
+    if (looks_like_call(w)) {
+        if (u::trim(text(fld_["call"])) != w) { clear_form(); set_text(fld_["call"], w); }
+        SetFocus(c.key.empty() ? txbox_ : fld_["call"]);
+        return;
+    }
+    const bool number = u::is_digits(w);
+    if (c.text) { const Str was = u::trim(text(fld_["exch"])); set_text(fld_["exch"], was.empty() ? w : was + " " + w); return; }
+    if ((w.size() == 3 && w[0] >= '3' && w[0] <= '5' && u::ends(w, "99")) || (number && w.size() == 3 && w[0] == '5' && w[2] == '9')) {
+        if (!c.nr || w == "599") { if (c.rst) set_text(fld_["rst_rcvd"], w); return; }
+    }
+    if (number && c.zone && w.size() <= 2) { set_text(fld_["zone"], w); return; }
+    if (number && c.nr) { set_text(fld_["srx"], w); return; }
+    const Str place = place_as_logged(c, w);
+    if (is_place(place) && (c.qth || c.key.empty())) { set_text(fld_["qth"], place); return; }
+    if (w.size() >= 4 && isalpha((unsigned char)w[0]) && isalpha((unsigned char)w[1]) && isdigit((unsigned char)w[2]) && isdigit((unsigned char)w[3])) { set_text(fld_["grid"], w); return; }
+    if (!number && (c.name || c.key.empty())) set_text(fld_["name"], w);
+}
+
+void App::slow_tick() {
+    const RadioState now = radio.state();
+    const bool sending = engine.sending();
+    const bool new_state = now.connected != rig_.connected || now.mode != rig_.mode;
+    rig_ = now;
+    if (new_state && was_inverted_ != inverted()) tune_sound(middle_);
+    // the lamp and the line of the radio, as in OpenLogBook
+    if (sending) { set_text(lamp_, " TX "); color(lamp_, RGB(255, 255, 255), RGB(0xc6, 0x28, 0x28)); }
+    else if (!now.on) { set_text(lamp_, " RIG OFF "); color(lamp_, RGB(255, 255, 255), RGB(0x9e, 0x9e, 0x9e)); }
+    else if (now.connected) { set_text(lamp_, " RX "); color(lamp_, RGB(255, 255, 255), RGB(0x2e, 0x7d, 0x32)); }
+    else { set_text(lamp_, " NO RIG "); color(lamp_, RGB(255, 255, 255), RGB(0xe5, 0x73, 0x73)); }
+    const double mark = mark_mhz();
+    if (now.connected) {
+        set_text(rig_lbl_, "Radio " + u::fmt("%.5f", now.mhz) + " MHz  " + now.mode + (now.error.empty() ? "" : "    " + now.error));
+        if (GetFocus() != fld_["freq"]) set_text(fld_["freq"], u::fmt("%.5f", mark));
+    } else set_text(rig_lbl_, !now.on ? "No radio control: Freq is what you type" : now.error.empty() ? "Connecting to the radio..." : now.error);
+
+    const Tones t = engine.heard_tones();
+    set_text(tone_lbl_, u::fmt("M %4.0f  S %4.0f Hz", t.mark, t.space));
+    if (!store.on("tx_lock")) tx_middle_ = t.middle();
+    engine.options(store.on("afc"), 0.45 + 0.4 * (double)SendMessageW(squelch_, TBM_GETPOS, 0, 0) / 100);
+    set_text(clock_, u::utc_str("UTC %Y-%m-%d  %H:%M:%S"));
+    const Contest& c = contest();
+    set_text(sends_, c.key.empty() ? "" : c.title + "   you send: " + (c.rst ? "599 " : "") + exchange());
+    if (number_sent_) set_text(fld_["stx"], u::fmt("%03d", store.num("next_nr")));
+
+    const OlbState o = olb.state();
+    int waiting = 0;
+    for (auto& q : store.contacts) waiting += u::get(q, "_state") == "wait";
+    Str s = !o.udp_on && !o.net_on ? "OpenLogBook: off" : o.net ? "OpenLogBook: shared log of " + o.server : o.udp_on && o.heard ? "OpenLogBook: listening" : "OpenLogBook: not there";
+    if (o.net_on && !o.net) s += ", no shared log";
+    if (waiting) s += u::fmt(" - %d waiting", waiting);
+    set_text(olb_lbl_, s);
+    if (waiting || (o.net_on && !o.net) || (o.udp_on && !o.heard)) color(olb_lbl_, ink(RGB(0xb0, 0x50, 0)));
+    else uncolor(olb_lbl_);
+    if (o.net_on && !o.net && !o.net_problem.empty() && last_told_ != o.net_problem) { last_told_ = o.net_problem; status(o.net_problem + ".", true); }
+    if (o.net) last_told_.clear();
+    const double at = u::mono_seconds();
+    if (waiting && at - last_retry_ > 20) { last_retry_ = at; hand_over_waiting(); }
+    if (o.udp_on && at - last_status_ > 5) { last_status_ = at; olb.status(mark, u::upper(u::trim(text(fld_["call"]))), sending); }
+    if (!c.key.empty() && !contest_log_.empty() && contest_log_ != contest_log(c, u::to_epoch(u::utc_now()))) contest_changed();   // the next session began
+    if (at > status_until_ && status_until_ > 0 && !sending) {
+        status_until_ = 0;
+        uncolor(status_);
+        const Str p = radio.line_problem();
+        set_text(status_, !p.empty() ? p : engine.receiving() ? "Receiving." : "Ready");
+    }
+}
+
+// ---------------------------------------------------------------- sending
+bool App::can_transmit() {
+    if (u::trim(store.get("station_callsign")).empty()) { status("Enter your callsign first: Settings > Station.", true); return false; }
+    const bool fsk = store.get("method") == "fsk";
+    const Str p = radio.line_problem();
+    if (!p.empty()) { status(p, true); return false; }
+    if (rig_.on && !rig_.connected && store.get("ptt") == "cat") { status("The radio is not connected.", true); return false; }
+    if (rig_.connected && !rig_.mode.empty()) {
+        if (fsk && !fsk_mode(rig_.mode)) { status("FSK needs the radio in RTTY, and it is in " + rig_.mode + ". Press Radio to RTTY.", true); return false; }
+        if (!fsk && !sound_mode(rig_.mode)) { status("Sound is sent in LSB or its data mode, and the radio is in " + rig_.mode + ". Press Radio to RTTY.", true); return false; }
+    }
+    return true;
+}
+void App::transmit(const Str& text, bool stay) {
+    if (!can_transmit()) return;
+    if (!engine.send(store.all(), store.get("sound_out"), tones(tx_middle_), {text, stay})) return;
+    was_sending_ = true;
+    status("Sending.");
+    if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", theme.text); lines_ = 1; }
+    last_status_ = 0;
+    slow_tick();
+}
+void App::stop_sending() { typing_ = ending_ = false; engine.stop_send(); }
+void App::toggle_transmit() {
+    if (tuning_) { stop_sending(); return; }
+    if (typing_ && !ending_) { ending_ = true; set_text(tx_btn_, "Finishing..."); return; }   // what is typed still goes out
+    if (ending_) { ending_ = false; set_text(tx_btn_, "Receive (Ctrl+T)"); return; }
+    if (engine.sending()) { status("A message is being sent. Esc stops it.", true); return; }
+    transmit("", true);
+    if (!engine.sending()) return;
+    typing_ = true;
+    set_text(tx_btn_, "Receive (Ctrl+T)");
+    SetFocus(txbox_);
+    SendMessageW(txbox_, EM_SETSEL, (WPARAM)-1, -1);
+}
+void App::toggle_tune() {
+    if (tuning_) { stop_sending(); return; }
+    if (engine.sending()) { status("A message is being sent. Esc stops it.", true); return; }
+    transmit("", true);
+    if (!engine.sending()) return;
+    engine.tune_signal(true);
+    tuning_ = true;
+    tune_until_ = u::mono_seconds() + 15;
+    status("The mark is on the air for 15 seconds. Esc stops it.");
+}
+// The typing box gives its letters one at a time, so that a mistake can be corrected until it is sent. What went out turns grey.
+void App::feed_typed() {
+    if (!engine.sending()) return;
+    GETTEXTLENGTHEX q{GTL_NUMCHARS | GTL_PRECISE, 1200};
+    const size_t n = (size_t)SendMessageW(txbox_, EM_GETTEXTLENGTHEX, (WPARAM)&q, 0);
+    typed_ = std::min(typed_, n);
+    while (typed_ < n && engine.waiting() < 2) {
+        wchar_t b[2] = L"";
+        TEXTRANGEW r{{(LONG)typed_, (LONG)typed_ + 1}, b};
+        SendMessageW(txbox_, EM_GETTEXTRANGE, 0, (LPARAM)&r);
+        engine.type(b[0] == L'\r' || b[0] == L'\n' || b[0] == L'\v' ? Str("\n") : b[0] < 128 ? Str(1, (char)b[0]) : Str(" "));
+        CHARRANGE was, one{(LONG)typed_, (LONG)typed_ + 1};
+        SendMessageW(txbox_, EM_EXGETSEL, 0, (LPARAM)&was);
+        SendMessageW(txbox_, WM_SETREDRAW, FALSE, 0);
+        SendMessageW(txbox_, EM_EXSETSEL, 0, (LPARAM)&one);
+        CHARFORMAT2W f{};
+        f.cbSize = sizeof f;
+        f.dwMask = CFM_COLOR;
+        f.crTextColor = ink(RGB(0x9a, 0x9a, 0x9a));
+        SendMessageW(txbox_, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&f);
+        SendMessageW(txbox_, EM_EXSETSEL, 0, (LPARAM)&was);
+        f.crTextColor = theme.text;
+        if (was.cpMin == was.cpMax && was.cpMin == (LONG)n) SendMessageW(txbox_, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&f);   // what follows is black
+        SendMessageW(txbox_, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(txbox_, nullptr, FALSE);
+        typed_++;
+    }
+    if (ending_ && typed_ >= n && engine.waiting() == 0) {
+        engine.end_send();
+        typing_ = false;
+        set_text(txbox_, "");
+        typed_ = 0;
+    }
+}
+Str App::expand(const Str& t0, bool& log, bool& clear) {
+    const Settings s = store.all();
+    Str t = u::replace_all(t0, "\\n", "\n");
+    log = u::icontains(t, "{LOG}");
+    clear = u::icontains(t, "{CLEAR}");
+    Str rst = u::trim(text(fld_["rst_sent"]));
+    const Contest& c = contest();
+    if (!c.key.empty() && !c.rst) rst.clear();
+    const Str name = u::split(u::get(s, "my_name") + " ", ' ')[0];
+    const std::vector<std::pair<Str, Str>> v = {{"{MYCALL}", u::get(s, "station_callsign")}, {"{CALL}", u::trim(text(fld_["call"]))}, {"{RST}", rst.empty() && c.rst ? "599" : rst},
+        {"{EXCH}", exchange()}, {"{NR}", u::fmt("%03d", store.num("next_nr"))}, {"{NAME}", u::trim(text(fld_["name"]))}, {"{MYNAME}", name}, {"{MYQTH}", u::get(s, "my_qth")},
+        {"{MYSTATE}", u::get(s, "my_state")}, {"{GRID}", u::get(s, "my_gridsquare").substr(0, 6)}, {"{RIG}", u::get(s, "my_rig")}, {"{ANT}", u::get(s, "my_antenna")},
+        {"{POWER}", u::trim(text(fld_["pwr"]))}, {"{ZONE}", u::get(s, "my_zone")}, {"{LOG}", ""}, {"{CLEAR}", ""}};
+    for (auto& [k, x] : v) t = u::replace_all(u::replace_all(t, k, x), u::lower(k), x);
+    while (u::contains(t, "  ")) t = u::replace_all(t, "  ", " ");
+    return u::upper(t);
+}
+void App::press(int i) {
+    const Macro m = macro(store, std::clamp(store.num("bank"), 0, 2), i);
+    if (m.text.empty()) return;
+    if (tuning_) { status("The steady tone is on the air. Esc stops it.", true); return; }
+    if (u::icontains(m.text, "{CALL}") && u::trim(text(fld_["call"])).empty()) { status("Enter a callsign first.", true); SetFocus(fld_["call"]); return; }
+    bool log, clear;
+    const Str t = expand(m.text, log, clear);
+    const bool words = !u::trim(t).empty();
+    if (words && !engine.sending() && !can_transmit()) return;
+    if (log && !log_contact()) return;                     // it said what is missing; nothing is sent
+    if (words) {
+        if (engine.sending()) engine.type(t);
+        else transmit(t, false);
+    }
+    if (clear) clear_form();
+}
+
+// ---------------------------------------------------------------- contacts
+void App::clear_form() {
+    for (auto k : {"call", "name", "srx", "qth", "zone", "exch", "grid", "comment"}) set_text(fld_[k], "");
+    for (auto k : {"rst_sent", "rst_rcvd"}) set_text(fld_[k], contest().rst ? "599" : "");
+    for (auto k : {"rst_sent", "rst_rcvd"}) enable(fld_[k], contest().rst);
+    time_on_.clear();
+    last_call_.clear();
+    set_text(dupe_, "");
+    prev_.set_rows({});
+}
+void App::call_typed() {
+    const Str call = u::upper(u::trim(text(fld_["call"])));
+    if (call.size() >= 3 && time_on_.empty()) time_on_ = u::utc_str("%Y%m%d%H%M%S");
+    if (call.empty()) time_on_.clear();
+    set_text(dupe_, call.size() < 3 ? Str() : dupe(call, freq_to_band(u::fmt("%.6f", mark_mhz()))));
+    if (call == last_call_) return;
+    last_call_ = call;
+    prev_.set_rows({});
+    if (looks_like_call(call)) { olb.ask_previous(call); last_status_ = 0; }
+}
+std::vector<Row> App::contest_contacts() {
+    const Contest& c = contest();
+    std::vector<Row> v;
+    if (c.key.empty()) return v;
+    // a contest without a module has no log of its own: its contacts are those of the last three days
+    const Str since = u::strftime_dt(u::from_epoch(u::to_epoch(u::utc_now()) - 3 * 86400), "%Y%m%d");
+    for (auto& q : store.contacts) if (u::get(q, "_contest") == c.key && (c.olb.empty() ? u::get(q, "qso_date") >= since : u::get(q, "_log") == contest_log_)) v.push_back(q);
+    return v;
+}
+Str App::dupe(const Str& call, const Str& band) {
+    if (contest().key.empty()) {
+        const Str today = u::utc_str("%Y%m%d");
+        for (auto& q : store.contacts) if (u::get(q, "call") == call && u::get(q, "band") == band && u::get(q, "qso_date") == today) return "DUPE today";
+        return "";
+    }
+    for (auto& q : contest_contacts()) if (u::get(q, "call") == call && u::get(q, "band") == band) return "DUPE " + fmt_time(u::get(q, "time_on"));
+    for (auto& q : remote_) if (u::get(q, "call") == call && u::get(q, "band") == band) return "DUPE " + fmt_time(u::get(q, "time_on"));
+    return "";
+}
+Row App::form_row() {
+    const Contest& c = contest();
+    const Settings s = store.all();
+    auto get = [&](const char* k) { return u::trim(text(fld_[k])); };
+    Row q;
+    q["call"] = u::upper(get("call"));
+    const Str now = u::utc_str("%Y%m%d%H%M%S"), on = c.key.empty() && !time_on_.empty() ? time_on_ : now;
+    q["qso_date"] = on.substr(0, 8);
+    q["time_on"] = on.substr(8);
+    if (c.key.empty()) { q["qso_date_off"] = now.substr(0, 8); q["time_off"] = now.substr(8); }
+    const double f = mark_mhz();
+    if (f > 0) q["freq"] = u::fmt("%.6f", f);
+    q["band"] = f > 0 ? freq_to_band(f) : Str();
+    q["mode"] = "RTTY";
+    if (c.rst) { q["rst_sent"] = get("rst_sent"); q["rst_rcvd"] = get("rst_rcvd"); }
+    q["name"] = get("name");
+    q["gridsquare"] = get("grid");
+    q["comment"] = get("comment");
+    q["tx_pwr"] = get("pwr");
+    for (auto k : {"station_callsign", "my_gridsquare", "my_state", "my_rig", "my_antenna"}) q[k] = u::get(s, k);
+    q["n3fjp_initials"] = u::upper(u::get(s, "op_initials"));
+    q["_qth"] = place_as_logged(c, get("qth"));
+    q["_zone"] = get("zone");
+    q["_text"] = get("exch");
+    if (c.key.empty()) {
+        if (!q["_qth"].empty()) q["state"] = q["_qth"];
+        if (!q["_zone"].empty()) q["cqz"] = q["_zone"];
+        if (!q["_text"].empty()) q["srx_string"] = q["_text"];
+        for (auto k : {"_qth", "_zone", "_text"}) q.erase(k);
+        return q;
+    }
+    q["contest_id"] = c.id.empty() ? u::upper(u::get(s, "contest_id")) : c.id;
+    if (c.nr) q["srx"] = get("srx");
+    const Str mine = exchange(), state = place_as_logged(c, u::get(s, "my_state"));
+    if (number_sent_) q["stx"] = std::to_string(store.num("next_nr"));
+    // the modules of OpenLogBook keep the place you are in
+    q["stx_string"] = c.olb.empty() ? (c.sends == Contest::NR ? Str() : mine) : state.empty() ? Str("DX") : state;
+    return q;
+}
+bool App::log_contact() {
+    const Contest& c = contest();
+    Row q = form_row();
+    auto no = [&](const Str& m, const char* k) { status(m, true); MessageBeep(MB_ICONWARNING); SetFocus(fld_[k]); return false; };
+    if (q["call"].empty()) return no("Enter a callsign first.", "call");
+    if (!call_valid(q["call"])) return no(q["call"] + " does not look like a callsign.", "call");
+    if (q["band"].empty()) return no("Enter a frequency in an amateur band, in MHz.", "freq");
+    const Str bad = contest_problem(c, q);
+    if (!bad.empty()) return no(bad, u::contains(bad, "name") ? "name" : u::contains(bad, "zone") ? "zone" : u::contains(bad, "exchange") ? "exch" : u::contains(bad, "number") && !c.qth ? "srx" : "qth");
+    contest_fill(c, q);
+    q["_contest"] = c.key;
+    if (!c.key.empty()) q["_log"] = contest_log_;
+    q["_to"] = !contest_log_.empty() && store.on("net_on") ? contest_log_ : Str();
+    q["_state"] = q["_to"].empty() && !store.on("olb_on") ? "keep" : "wait";
+    for (auto it = q.begin(); it != q.end();) it = it->second.empty() ? q.erase(it) : std::next(it);
+    try {
+        const Row saved = store.add(q);
+        if (number_sent_) store.set("next_nr", std::to_string(store.num("next_nr") + 1));
+        status(q["call"] + " is logged.");
+        hand_over(saved);
+    } catch (std::exception& e) { error(this, q["call"] + " could not be saved.\n\n" + e.what()); return false; }
+    clear_form();
+    refresh_log();
+    SetFocus(fld_["call"]);
+    return true;
+}
+void App::hand_over(const Row& q) {
+    const Str id = u::get(q, "_id");
+    if (u::get(q, "_state") != "wait" || flying_.count(id)) return;
+    flying_.insert(id);
+    if (u::get(q, "_to").empty()) olb.log_main(q);
+    else olb.log_contest(u::get(q, "_to"), q);
+}
+void App::hand_over_waiting() {
+    const OlbState o = olb.state();
+    for (auto& q : store.contacts) if (u::get(q, "_state") == "wait" && (u::get(q, "_to").empty() ? o.udp_on && o.heard : o.net)) hand_over(q);
+}
+void App::refresh_log() {
+    std::vector<StrVec> rows;
+    std::vector<long long> ids;
+    for (auto it = store.contacts.rbegin(); it != store.contacts.rend(); ++it) {
+        auto& q = *it;
+        auto g = [&](const char* k) { return u::get(q, k); };
+        const Str st = g("_state"), sent = u::trim(g("stx") + " " + (g("stx").empty() ? g("stx_string") : Str())), got = u::trim(g("srx") + " " + g("srx_string"));
+        rows.push_back({fmt_date(g("qso_date")), fmt_time(g("time_on")), g("call"), g("band"), fmt_freq(g("freq")), g("rst_sent"), g("rst_rcvd"), sent, got, g("name"), g("state"), g("contest_id"),
+                        st == "sent" ? (g("_to").empty() ? Str("sent") : g("_to")) : st == "wait" ? Str("waiting") : Str("only here")});
+        ids.push_back(u::to_int(g("_id")).value_or(0));
+    }
+    log_.set_rows(rows, ids);
+    log_.resort();
+    const size_t here = contest_contacts().size();
+    set_text(count_, contest().key.empty() ? u::commas((long long)store.contacts.size()) + (store.contacts.size() == 1 ? " contact" : " contacts") : std::to_string(here) + " in this contest, " + u::commas((long long)store.contacts.size()) + " in all");
+}
+void App::edit_contact() {
+    const auto ids = log_.selected_ids();
+    if (ids.size() != 1) { status("Select one contact in the list first."); return; }
+    Row* q = store.find(std::to_string(ids[0]));
+    if (!q) return;
+    Row x = *q;
+    if (!edit_row(this, x)) return;
+    q = store.find(std::to_string(ids[0]));
+    if (!q) return;
+    *q = x;
+    try { store.save_contacts(); } catch (std::exception& e) { error(this, e.what()); }
+    refresh_log();
+    if (u::get(x, "_state") == "sent") info(this, "The contact is changed here. OpenLogBook has it already: change it there too.");
+}
+void App::delete_contacts() {
+    const auto ids = log_.selected_ids();
+    if (ids.empty()) { status("Select contacts in the list first."); return; }
+    if (!ask(this, "Delete " + std::to_string(ids.size()) + (ids.size() == 1 ? " contact" : " contacts") + " from OpenRTTY?\n\nWhat OpenLogBook has of them stays there. This cannot be undone.")) return;
+    const std::set<long long> gone(ids.begin(), ids.end());
+    auto& v = store.contacts;
+    v.erase(std::remove_if(v.begin(), v.end(), [&](const Row& q) { return gone.count(u::to_int(u::get(q, "_id")).value_or(0)) > 0; }), v.end());
+    try { store.save_contacts(); } catch (std::exception& e) { error(this, e.what()); }
+    refresh_log();
+}
+void App::export_file(bool cab) {
+    const Contest& c = contest();
+    if (cab && c.key.empty()) { info(this, "Choose the contest in the Contest menu first."); return; }
+    std::vector<Row> rows = c.key.empty() ? store.contacts : contest_contacts();
+    if (rows.empty()) { info(this, "There are no contacts to export."); return; }
+    if (cab && !c.olb.empty()) info(this, "This makes a plain Cabrillo file of the contacts OpenRTTY has. The " + c.title + " window of OpenLogBook knows the categories and the score: "
+                                          "its own Cabrillo file is the better one to send in.");
+    const Str p = save_file(this, cab ? "Export Cabrillo" : "Export ADIF", cab ? "Cabrillo|*.log|All|*.*" : "ADIF|*.adi|All|*.*", cab ? "log" : "adi", u::upper(store.get("station_callsign")));
+    if (p.empty()) return;
+    if (!u::write_file(p, cab ? cabrillo(c, rows, store.all()) : adif(rows))) { error(this, "The file could not be written:\n" + p); return; }
+    status(std::to_string(rows.size()) + " contacts are in " + p);
+}
+
+// ---------------------------------------------------------------- keys and the mouse
+bool App::pre_translate(MSG& m) {
+    if (m.message == WM_LBUTTONUP && m.hwnd == rx_) {
+        CHARRANGE r;
+        SendMessageW(rx_, EM_EXGETSEL, 0, (LPARAM)&r);
+        if (r.cpMin == r.cpMax) clicked_word(m.lParam);
+        return false;
+    }
+    if (m.message != WM_KEYDOWN && m.message != WM_SYSKEYDOWN) return false;
+    const int vk = (int)m.wParam;
+    const bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0;
+    if (vk >= VK_F1 && vk <= VK_F12 && !alt && !ctrl) { if (!(m.lParam & (1 << 30))) press(vk - VK_F1); return true; }   // not while it is held down
+    if (vk == VK_ESCAPE) { if (engine.sending()) stop_sending(); else clear_form(); return true; }
+    if (ctrl && !alt && vk == 'T') { toggle_transmit(); return true; }
+    if (ctrl && !alt && vk == 'F') { find_signal(middle_, 1200); return true; }
+    if (ctrl && !alt && vk == 'N') { net_radio(); return true; }
+    if (vk == VK_RETURN && m.hwnd != txbox_) {
+        if (m.hwnd == fld_["freq"]) {
+            if (auto f = u::to_double(text(fld_["freq"]))) { double x = *f; if (x > 1000) x /= 1000; SetFocus(fld_["call"]); tune_radio(x); }
+            return true;
+        }
+        for (auto& [k, h] : fld_) if (h == m.hwnd) { log_contact(); return true; }
+    }
+    return false;
+}
+LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_POWERBROADCAST && wp == PBT_APMSUSPEND) engine.stop_send();
+    return Window::handle(msg, wp, lp);
+}

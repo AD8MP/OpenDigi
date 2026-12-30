@@ -1,0 +1,100 @@
+# First steps
+OpenRTTY receives and sends radioteletype (RTTY) with your radio and your computer, and gives your contacts to OpenLogBook. To be ready to receive takes four steps:
+- *Settings > Station*: your callsign, name, state and grid.
+- *Settings > Sound*: the sound input and output of your radio, often named USB Audio CODEC.
+- *Settings > Radio*: your radio and its COM port. Press *Test connection*.
+- *Settings > OpenLogBook*: see the chapter below.
+Then press *Radio to RTTY* and tune to 14.080 to 14.100 MHz by day, or 7.040 to 7.050 and 7.080 to 7.100 MHz in the evening.
+Before you send for the first time, read the chapter *Sending*, and try it with a dummy load.
+
+# Receiving
+The dark picture shows the band as the radio hears it: 300 to 3300 Hz of sound, the newest at the top. An RTTY signal is a pair of lines 170 Hz apart. *Click between the two lines*. The marks M (mark) and S (space) jump to the signal, and its text appears.
+- The cross at the right shows the two tones. A good signal draws a clear upright cross.
+- *Find signal* (Ctrl+F) looks for the strongest signal near the present one.
+- *AFC* follows a signal that drifts or that you clicked a little beside.
+- *Squelch*: further to the right shows less noise, but also misses weak stations.
+- The *Sound* bar is green when the level is right. Yellow means almost nothing comes in, red means too much.
+- *Tune radio to signal* (Ctrl+N) moves the radio so that the signal is at the usual tones, where the radio's narrow filters are.
+
+## Nothing readable comes in
+- Try *Reverse*. The other station may be upside down, or your radio is in the wrong sideband. RTTY is on LSB on every band.
+- Some stations use another speed or shift: look in the *Modem* menu. Amateurs nearly always use 45.45 baud and 170 Hz.
+- Narrow the radio's filter to 500 Hz or 300 Hz when a strong station is beside yours.
+- Turn the noise reduction of the radio off, and use a fast AGC.
+
+## The text
+Callsigns are underlined: blue is new, gray is one you worked before on this band. *Click a word* to put it in the form: a callsign, a name, a state, a number and a grid each go to their own box.
+
+# Sending
+There are two ways. Choose in *Settings > Keying*.
+- *Sound (AFSK)*: the radio is in LSB with data (LSB-D) and sends the tones of the computer. It works with every radio.
+- *FSK*: the radio is in its RTTY mode and makes the tones itself. The computer only switches a line of a COM port. The radio's own RTTY filters are then at hand.
+*Set the level for sound*: put the radio at the power it can bear all the time, often half of its power. Send a steady tone (*Modem > Send a steady tone*). Lower the level in *Settings > Sound* until the ALC meter just stops moving. Too much makes your signal wide and hard to read.
+
+## Icom radios, such as the IC-7300
+- Sound: set DATA MOD to USB, and choose CAT command in *Settings > Keying*.
+- FSK: set USB SEND to RTS and USB Keying (RTTY) to DTR, or the other way round, and choose the same in *Settings > Keying*. Set RTTY mark to 2125 and shift to 170. RTTY keying polarity stays Normal.
+- The IC-7300MKII has two USB ports. OpenLogBook can use one while OpenRTTY uses the other.
+
+## Messages
+*F1 to F12* send a whole message and go back to receive. There are three sets: Everyday, Contest: run (you call CQ) and Contest: S&P (search and pounce, you answer). *Edit messages* changes them.
+*Esc* stops at once.
+
+## Typing
+Type in the white box. Press *Ctrl+T* and your text goes out, letter by letter, while you go on typing. What went out turns gray; the rest can still be changed. Press Ctrl+T again and the program receives when all is sent.
+Only capital letters, figures and - $ ! & # ' ( ) " / : ; ? , . exist in RTTY.
+One transmission stops by itself after 5 minutes. The limit is in *Settings > Keying*.
+
+# A contact
+An ordinary contact goes like this. K1ABC calls:
+- CQ CQ CQ DE K1ABC K1ABC K1ABC PSE K
+- F2 answers: K1ABC K1ABC DE and your call twice, KN
+- They send your report, for example UR RST 599 599, with their name and place.
+- F3 sends your report, name and place. F4 hands over again.
+- F6 says 73, logs the contact and sends it to OpenLogBook.
+*KN* means: only you, please. *K* means: anyone. *SK* is the end. *BTU* is back to you.
+*Enter* logs a contact at any time.
+
+# Contests
+Choose the contest in the *Contest* menu. The form then asks for what the other station sends, and the messages have what you send.
+- *Calling CQ (run)*: F1 calls. Somebody answers: click the callsign and press F2. They send their report: click it, and press F3. That thanks them, logs the contact and calls again.
+- *Answering (S&P)*: click the callsign, F1 sends yours. They send their report: click it, press F3. That sends yours and logs.
+- DUPE is shown in red when you worked the station on this band already.
+- The number you send goes up by itself. Set it to 1 before a new contest: *Contest > Contest settings*.
+
+## What is sent
+- *ARRL RTTY Roundup*: report, and your state or province. Other countries, Alaska and Hawaii send a number.
+- *North American QSO Party* and *Weekly RTTY Test*: name and state.
+- *CQ WW RTTY*: report and CQ zone, and in the USA and Canada also the state.
+- *CQ WPX RTTY*: report and number.
+Read the rules of the contest before you send in a log.
+
+# OpenLogBook
+OpenRTTY works alone, and keeps your contacts in its own list. With OpenLogBook running, they go there too. The corner at the bottom right shows the state; click it for the settings.
+
+## Everyday contacts
+In OpenLogBook turn on *Tools > WSJT-X / JTDX link*. OpenRTTY then hands over each contact the way WSJT-X does. OpenLogBook looks the station up, saves it, and sends it to your online logs if it does that for your other contacts. It also shows the station you are working and your frequency.
+While that link is on, OpenLogBook leaves the COM port of your radio to OpenRTTY.
+
+## Contest contacts
+The ARRL RTTY Roundup, the NAQP RTTY and the Weekly RTTY Test have their own windows and logs in OpenLogBook. For these, choose *Network > Server* in OpenLogBook, and enter the four digits it shows in *Settings > OpenLogBook* here. Your contacts then appear in the contest window with the points, and you see here who was worked there. With this connection the list *Previous QSOs with this station* also works.
+
+## When OpenLogBook is closed
+Contacts wait here, and the corner says how many. They are handed over when OpenLogBook is there again. *File > Export ADIF* makes a file for any logbook.
+
+# Keys
+- *F1 to F12*: the messages
+- *Esc*: stop sending; or empty the form
+- *Ctrl+T*: send what you type, and back to receive
+- *Enter*: log the contact; in the Freq box: tune the radio to it
+- *Ctrl+F*: find a signal
+- *Ctrl+N*: tune the radio to the signal
+
+# Your files
+Everything OpenRTTY keeps is in the folder *data* beside openrtty.exe: settings.json and contacts.jsonl. *File > Open the data folder* shows it. Copy that folder to make a backup.
+
+# About RTTY
+RTTY sends each letter as five bits, with a start bit before and a pause of 1.5 bits after. A bit is one of two tones: *mark* is 1, *space* is 0. At 45.45 baud a bit lasts 22 milliseconds, which makes 60 words a minute.
+Five bits give only 32 codes, so letters and figures share them. A shift code says which is meant. When noise hits that code, 599 arrives as TOO, and the other way round. OpenRTTY goes back to letters after a space (USOS), as nearly every program does, and shifts again after a space when it sends.
+On the air the mark is the higher frequency. In LSB sound that is the lower tone: 2125 Hz, with the space at 2295 Hz. The frequency of an RTTY station is that of its mark.
+There is no error correction. That is why important things are sent twice.
