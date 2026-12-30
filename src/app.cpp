@@ -27,7 +27,7 @@ void App::start() {
     on_close = [this]() {
         if (engine.sending()) { engine.stop_send(); engine.wait_sent(); }   // never leave the radio on the air
         try {
-            store.set({{"middle", std::to_string((int)std::lround(middle_))}, {"last_freq", u::trim(text(fld_["freq"]))}, {"tx_pwr", u::trim(text(fld_["pwr"]))},
+            store.set({{"level", std::to_string(std::max(1, out_dial_.value()))}, {"middle", std::to_string((int)std::lround(middle_))}, {"last_freq", u::trim(text(fld_["freq"]))}, {"tx_pwr", u::trim(text(fld_["pwr"]))},
                        {"squelch", std::to_string(SendMessageW(squelch_, TBM_GETPOS, 0, 0))}, {"maximized", IsZoomed(hwnd) ? "1" : "0"}});
         } catch (std::exception& e) { error(this, e.what()); }
         engine.stop_listen();
@@ -70,6 +70,12 @@ void App::settings_changed(const Settings& was) {
         radio.start(store.all());
         const Str p = radio.line_problem();
         if (!p.empty()) status(p, true);
+    }
+    if (changed({"sound_in"})) {
+        in_level_.reset();
+        in_tried_ = 0;
+        if (!was.empty()) store.set("in_gain", "");          // that was for the other one
+        engine.input_gain(store.get("in_gain").empty() ? 1 : store.num("in_gain") / 100.0);
     }
     if (changed({"sound_in", "baud", "shift", "ita2", "usos_rx"})) engine.listen(now, u::get(now, "sound_in"));
     if (changed({"olb_on", "olb_addr", "olb_port", "net_on", "net_host", "net_code", "station_callsign", "my_gridsquare"})) {
@@ -121,6 +127,7 @@ void App::settings_changed(const Settings& was) {
     if (changed({"contest_id", "contest_exchange", "my_state", "my_name", "my_zone", "next_nr"})) contest_changed();
     engine.options(store.on("afc"), 0.45 + 0.4 * (double)SendMessageW(squelch_, TBM_GETPOS, 0, 0) / 100);
     show_menu_state();
+    show_dials();
 }
 void App::set_option(const Str& key, const Str& value) {
     const Settings was = store.all();
@@ -316,7 +323,48 @@ void App::use_word(const Str& w) {   // a click on a word puts it in the box whe
     if (!number && (c.name || c.key.empty())) set_text(fld_["name"], w);
 }
 
+// ---------------------------------------------------------------- the dials
+void App::show_dials() {
+    const bool fsk = store.get("method") == "fsk";           // the radio makes the tones itself
+    if (!out_save_) out_dial_.show(store.num("level"), !fsk);
+    set_text(out_lbl_, "Output\n" + (fsk ? Str("FSK") : std::to_string(out_dial_.value()) + " %"));
+    const double at = u::mono_seconds();
+    int v = in_level_ ? in_level_->volume() : -1;
+    if (v < 0 && at - in_tried_ > 4) {                       // not there yet, or plugged in again
+        in_tried_ = at;
+        in_level_ = std::make_unique<snd::Output>(store.get("sound_in"));
+        v = in_level_->volume();
+    }
+    if (v >= 0 && !store.get("in_gain").empty()) v = store.num("in_gain");
+    in_dial_.show(std::max(v, 0), v >= 0);
+    set_text(in_lbl_, "Input\n" + (v < 0 ? Str("--") : std::to_string(in_dial_.value()) + " %"));
+}
+void App::output_turned(int v, bool done) {
+    engine.send_level(v);                                    // at once, also on the air
+    set_text(out_lbl_, "Output\n" + std::to_string(v) + " %");
+    if (out_save_) kill_timer(out_save_);
+    out_save_ = after(done ? 400 : 1500, [this]() {           // once the turning stops
+        out_save_ = 0;
+        try { store.set("level", std::to_string(std::max(1, out_dial_.value()))); } catch (std::exception& e) { error(this, e.what()); }
+    });
+}
+void App::input_turned(int v, bool done) {
+    if (!in_level_) return;
+    Str own = store.get("in_gain");
+    if (own.empty()) {
+        const int before = in_level_->volume();
+        in_level_->volume(v);
+        if (in_level_->volume() == before && std::abs(before - v) > 5) own = "100";   // Windows has no level for this input: OpenRTTY makes one of its own
+    }
+    if (!own.empty()) {
+        engine.input_gain(v / 100.0);
+        if (done || store.get("in_gain").empty()) try { store.set("in_gain", std::to_string(v)); } catch (std::exception& e) { error(this, e.what()); }
+    }
+    set_text(in_lbl_, "Input\n" + std::to_string(v) + " %");
+}
+
 void App::slow_tick() {
+    show_dials();
     const RadioState now = radio.state();
     const bool sending = engine.sending();
     const bool new_state = now.connected != rig_.connected || now.mode != rig_.mode;

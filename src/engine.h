@@ -23,6 +23,7 @@ public:
     std::vector<std::vector<float>> take_rows();              // of the spectrum
     std::vector<rtty::Decoder::Cross> cross();
     double find(double about, double shift, double reach);     // the middle of a signal
+    void input_gain(double g) { gain_ = g; }                  // for an input whose level Windows cannot set
     double level() const { return level_; }                   // loudest, 0 to 1
     double quality() const { return quality_; }
     bool receiving() const { return receiving_; }
@@ -51,7 +52,7 @@ private:
     std::thread rx_, tx_;
     std::mutex mx_;
     std::atomic<bool> stop_rx_{false}, afc_{true}, retune_{false}, receiving_{false};
-    std::atomic<double> squelch_{0.6}, level_{0}, quality_{0}, send_level_{50};
+    std::atomic<double> squelch_{0.6}, level_{0}, quality_{0}, send_level_{50}, gain_{1};
     Tones want_, now_;
     std::vector<rtty::Heard> text_;
     std::vector<std::vector<float>> rows_;

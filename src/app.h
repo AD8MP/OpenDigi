@@ -3,12 +3,14 @@
 #include "shared/ui.h"
 #include "shared/paintbox.h"
 #include "contest.h"
+#include "dial.h"
 #include "engine.h"
 #include "lookup.h"
 #include "macros.h"
 #include "olb.h"
 #include "radio.h"
 #include "store.h"
+#include "shared/sound.h"
 
 class App : public ui::Window {
 public:
@@ -49,6 +51,9 @@ private:
     // ---- app.cpp
     void tick();
     void slow_tick();
+    void show_dials();
+    void output_turned(int v, bool done);
+    void input_turned(int v, bool done);
     void received(char c, bool own);
     void word_done();
     void clicked_word(LPARAM at);
@@ -98,6 +103,12 @@ private:
     HWND rx_ = nullptr, txbox_ = nullptr, tx_btn_ = nullptr, dupe_ = nullptr, status_ = nullptr, clock_ = nullptr, lamp_ = nullptr, rig_lbl_ = nullptr, olb_lbl_ = nullptr, info_ = nullptr,
          tone_lbl_ = nullptr, afc_ = nullptr, rev_ = nullptr, lock_ = nullptr, bank_ = nullptr, sends_ = nullptr, squelch_ = nullptr, count_ = nullptr;
     HWND macro_[MACROS] = {};
+    // the dials under Sound: the sending level, and the recording level Windows has for the radio's input
+    Dial out_dial_, in_dial_;
+    HWND out_lbl_ = nullptr, in_lbl_ = nullptr;
+    std::unique_ptr<snd::Output> in_level_;
+    double in_tried_ = 0;
+    int out_save_ = 0;
     PaintBox fall_, cross_box_, meter_;
     ui::ListView log_, prev_;
     HMENU menu_ = nullptr;

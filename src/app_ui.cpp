@@ -197,7 +197,13 @@ void App::build_ui() {
     cross_box_.create(this);
     cross_box_.paint = [this](Graphics& g, int w, int h) { draw_cross(g, w, h); };
     sig->add(cross_box_.hwnd, 0, 1, S(120), S(120), W_);
-    Grid* ctl = right->add_grid(1, 0, EW);
+    Grid* strip = right->add_grid(1, 0, EW);
+    strip->hgap = S(14);
+    strip->col_weight(0, 1);
+    Grid* ctls = strip->add_grid(0, 0, EW);
+    ctls->col_weight(0, 1);
+    ctls->vgap = S(4);
+    Grid* ctl = ctls->add_grid(0, 0, W_);
     ctl->hgap = S(6);
     ctl->give = S(12);
     int c = 0;
@@ -208,11 +214,13 @@ void App::build_ui() {
     chk(afc_, "AFC", "afc");
     chk(rev_, "Reverse", "reverse");
     chk(lock_, "Lock TX", "tx_lock");
-    ctl->add(label("Squelch", nullptr, SS_CENTERIMAGE), 0, c++, text_w("Squelch"), bh, W_, 1, 1, {S(4), 0, 0, 0});
+    Grid* sq = ctls->add_grid(1, 0, W_);
+    sq->hgap = S(6);
+    sq->add(label("Squelch", nullptr, SS_CENTERIMAGE), 0, 0, text_w("Squelch"), bh, W_);
     squelch_ = make(TRACKBAR_CLASSW, "", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS);
     SendMessageW(squelch_, TBM_SETRANGE, TRUE, MAKELPARAM(0, 100));
     SendMessageW(squelch_, TBM_SETPOS, TRUE, store.num("squelch"));
-    ctl->add(squelch_, 0, c++, S(90), bh, W_);
+    sq->add(squelch_, 0, 1, S(200), bh, W_);
     meter_.create(this);
     meter_.paint = [this](Graphics& g, int w, int h) {   // the sound level, and red when it is too much
         g.SetSmoothingMode(SmoothingModeNone);
@@ -224,9 +232,24 @@ void App::build_ui() {
         Pen p(gp(ink(RGB(0x90, 0x90, 0x90))));
         g.DrawRectangle(&p, 0, 0, w - 1, h - 1);
     };
-    ctl->add(label("Sound", nullptr, SS_CENTERIMAGE), 0, c++, text_w("Sound"), bh, W_);
-    ctl->add(meter_.hwnd, 0, c, S(70), S(16), EW);
-    ctl->col_weight(c, 1);
+    Grid* snds = strip->add_grid(0, 1, E_);
+    snds->vgap = S(2);
+    Grid* sm = snds->add_grid(0, 0, EW);
+    sm->hgap = S(6);
+    sm->col_weight(1, 1);
+    sm->add(label("Sound", nullptr, SS_CENTERIMAGE), 0, 0, text_w("Sound"), S(20), W_);
+    sm->add(meter_.hwnd, 0, 1, S(150), S(14), EW);
+    Grid* dg = snds->add_grid(1, 0, EW);
+    dg->hgap = S(4);
+    auto dial = [&](Dial& d, HWND& l, int at) {
+        dg->add(d.create(this), 0, at, S(46), S(46), W_, 1, 1, {at ? S(8) : 0, 0, 0, 0});
+        l = label("Output\n100 %", f_small);
+        dg->add(l, 0, at + 1, text_w("Output", f_small) + S(10), line_h(f_small) * 2 + S(2), W_);
+    };
+    dial(out_dial_, out_lbl_, 0);
+    dial(in_dial_, in_lbl_, 2);
+    out_dial_.on_turn = [this](int v, bool done) { output_turned(v, done); };
+    in_dial_.on_turn = [this](int v, bool done) { input_turned(v, done); };
     rx_ = rich();
     SendMessageW(rx_, WM_SETFONT, (WPARAM)f_mono_big, TRUE);
     SendMessageW(rx_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(6), S(6)));

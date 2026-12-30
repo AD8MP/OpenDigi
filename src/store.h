@@ -3,7 +3,7 @@
 #include "shared/util.h"
 
 #define APP_NAME "OpenRTTY"
-#define APP_VERSION "1.3.0"
+#define APP_VERSION "1.4.0"
 
 using Settings = std::map<Str, Str>;
 

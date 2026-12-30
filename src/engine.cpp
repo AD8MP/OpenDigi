@@ -63,9 +63,10 @@ void Engine::hear(Settings s, Str id) {
                 d.afc = afc_;
                 d.squelch = squelch_;
                 if (got.empty()) { Sleep(15); continue; }
-                level_ = std::max(peak / 32768.0, level_ * 0.85);
+                const double gain = gain_;
+                level_ = std::max(gain * peak / 32768.0, level_ * 0.85);
                 f.resize(got.size());
-                for (size_t i = 0; i < f.size(); i++) f[i] = got[i] / 32768.0f;
+                for (size_t i = 0; i < f.size(); i++) f[i] = (float)(gain * got[i] / 32768.0);
                 got.clear();
                 if (sending_) muted = true;                          // our own signal is not decoded, but it is seen
                 else {

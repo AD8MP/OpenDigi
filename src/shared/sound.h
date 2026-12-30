@@ -264,7 +264,7 @@ struct AudioMeter : IUnknown {   // IAudioMeterInformation, which MinGW does not
     virtual HRESULT STDMETHODCALLTYPE GetChannelsPeakValues(UINT32, float*) = 0;
     virtual HRESULT STDMETHODCALLTYPE QueryHardwareSupport(DWORD*) = 0;
 };
-class Output {   // OpenRTTY: what Windows does with an output: its volume, and the sound that really arrives there
+class Output {   // OpenRTTY: what Windows does with an output or input: its volume, and the sound that really arrives there
 public:
     explicit Output(const Str& id) {
         IMMDeviceEnumerator* e = nullptr;
@@ -286,6 +286,12 @@ public:
         BOOL off = FALSE;
         if (!v_ || FAILED(v_->GetMasterVolumeLevelScalar(&f))) return -1;
         return SUCCEEDED(v_->GetMute(&off)) && off ? 0 : (int)std::lround(f * 100);
+    }
+    void volume(int percent) {                     // as the slider of Windows does
+        if (!v_) return;
+        v_->SetMasterVolumeLevelScalar(percent / 100.0f, nullptr);
+        BOOL off = FALSE;
+        if (percent && SUCCEEDED(v_->GetMute(&off)) && off) v_->SetMute(FALSE, nullptr);
     }
     double peak() const { float f = 0; return m_ && SUCCEEDED(m_->GetPeakValue(&f)) ? f : -1; }   // 0 to 1; -1: not known
 private:
