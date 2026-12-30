@@ -108,6 +108,7 @@ Contacts wait here, and the corner says how many. They are handed over when Open
 
 # Your files
 Everything OpenRTTY keeps is in the folder *data* beside openrtty.exe: settings.json and contacts.jsonl. *File > Open the data folder* shows it. Copy that folder to make a backup.
+The picture at the start is icons\openrtty.png beside openrtty.exe. Click it to close it sooner.
 
 # About RTTY
 RTTY sends each letter as five bits, with a start bit before and a pause of 1.5 bits after. A bit is one of two tones: *mark* is 1, *space* is 0. At 45.45 baud a bit lasts 22 milliseconds, which makes 60 words a minute.

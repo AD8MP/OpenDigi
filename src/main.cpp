@@ -1,5 +1,6 @@
 // OpenRTTY - radioteletype for amateur radio, a companion of OpenLogBook. Native Windows (Win32).
 #include "app.h"
+#include "splash.h"
 #include <objbase.h>
 #include <shobjidl.h>
 
@@ -20,7 +21,9 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
             if (HWND w = FindWindowW(nullptr, L"OpenRTTY")) { if (IsIconic(w)) ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); }
             ExitProcess(0);
         }
+        show_splash(5000);   // 5 seconds, or until clicked
         App* app = new App();
+        splash_activate_after(app->hwnd);
         app->start();
         rc = ui::message_loop();
     } catch (std::exception& e) {
