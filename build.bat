@@ -9,7 +9,7 @@ if not exist build\shared mkdir build\shared
 rem OPENRTTY_OUT: write the exe somewhere else, for example while openrtty.exe is running
 if defined OPENRTTY_OUT (set "OUT=%OPENRTTY_OUT%") else (set OUT=openrtty.exe)
 set CXXFLAGS=-std=c++17 -O2 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-missing-field-initializers -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -Isrc
-set SRCS=shared/util shared/ui shared/night shared/net shared/cat shared/radios_gen shared/rigctl shared/rigdata shared/rigdata_gen shared/bands modem store contest radio engine olb app_ui app dialogs main
+set SRCS=shared/util shared/ui shared/night shared/net shared/cat shared/radios_gen shared/rigctl shared/rigdata shared/rigdata_gen shared/bands modem store contest radio engine olb lookup app_ui app dialogs main
 set OBJS=
 for %%f in (%SRCS%) do (
   echo Compiling %%f.cpp
@@ -26,5 +26,5 @@ if not exist build\nomanifest\default-manifest.o (
 )
 echo Linking %OUT%
 g++ -Bbuild\nomanifest\ -municode -mwindows -static -s -Wl,--gc-sections -o %OUT% %OBJS% build\openrtty_res.o ^
-  -lgdiplus -lwinmm -lwinhttp -lcomctl32 -lws2_32 -lsetupapi -lshlwapi -luxtheme -lole32 -luuid -lcomdlg32 -lshell32 -lgdi32 -luser32 -ladvapi32 || exit /b 1
+  -lgdiplus -lwinmm -lwinhttp -lcomctl32 -lws2_32 -lsetupapi -lshlwapi -luxtheme -lole32 -luuid -lcomdlg32 -lshell32 -lgdi32 -luser32 -ladvapi32 -lcrypt32 || exit /b 1
 echo Built %OUT%

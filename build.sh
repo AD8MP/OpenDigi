@@ -15,5 +15,5 @@ ls src/*.cpp src/shared/*.cpp | sed 's/\.cpp$//; s/^src.//' | xargs -P "$(nproc)
 $T-windres -I res res/openrtty.rc -O coff -o $B/res.o
 echo > $B/nomanifest/empty.c && $T-gcc -c $B/nomanifest/empty.c -o $B/nomanifest/default-manifest.o
 $CXX -B$B/nomanifest/ -municode -mwindows -static -s -Wl,--gc-sections -o "$OUT" $(ls src/*.cpp src/shared/*.cpp | sed "s/\.cpp$/.o/; s|^src|$B|") $B/res.o \
-  -lgdiplus -lwinmm -lwinhttp -lcomctl32 -lws2_32 -lsetupapi -lshlwapi -luxtheme -lole32 -luuid -lcomdlg32 -lshell32 -lgdi32 -luser32 -ladvapi32
+  -lgdiplus -lwinmm -lwinhttp -lcomctl32 -lws2_32 -lsetupapi -lshlwapi -luxtheme -lole32 -luuid -lcomdlg32 -lshell32 -lgdi32 -luser32 -ladvapi32 -lcrypt32
 echo "Built $OUT"

@@ -17,16 +17,19 @@ A free program for Windows to receive and send radioteletype (RTTY) on the ham b
 ## With OpenLogBook
 | For | Turn on in OpenLogBook | In OpenRTTY |
 |---|---|---|
-| Everyday contacts, into the main log | Tools > WSJT-X / JTDX link | on from the start (UDP 127.0.0.1:2237) |
+| Everyday contacts, into the main log | Tools > External Logging | on from the start (UDP 127.0.0.1:2237) |
+| Who a station is: name, state, zone, grid, distance | nothing; it need not run | on from the start, with the accounts and the order of its Tools > Lookup methods |
 | ARRL RTTY Roundup, NAQP RTTY and Weekly RTTY Test, into the log of their contest window; dupes; earlier contacts with a station | Network > Server | Settings > OpenLogBook: the four digits it shows |
 
-While the WSJT-X link is on, OpenLogBook leaves the radio's COM port to OpenRTTY. Contacts made while OpenLogBook is closed wait, and are handed over later. No change to OpenLogBook is needed.
+External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While it is on, OpenLogBook leaves the radio's COM port to OpenRTTY. Contacts made while OpenLogBook is closed wait, and are handed over later. No change to OpenLogBook is needed.
 
 ## What it does
 - Receives with filters for each tone, automatic threshold correction for selective fading, automatic frequency control, squelch, waterfall and tuning cross
 - 45.45, 50, 75 and 100 baud; shifts of 170, 200, 425, 450 and 850 Hz; reverse; US and European figures; letters after a space (USOS)
 - Sends sound (AFSK) with little splatter outside the signal, or FSK over the DTR or RTS line of a COM port
 - Direct CAT for the Icom, Kenwood, Yaesu, Elecraft and other radios OpenLogBook knows, and flrig and rigctld
+- LSB-D or USB-D for sound; a radio in LSB or USB goes to its data mode for each message and back
+- Looks up each new callsign: QRZ.com, HamQTH.com, and OpenLogBook's offline callbook, log and country list
 - Three sets of twelve messages, on F1 to F12; typing ahead; a click on a word fills the form
 - Contests: ARRL RTTY Roundup, NAQP RTTY, Weekly RTTY Test, CQ WW RTTY, CQ WPX RTTY, and two free forms for others
 - Exports ADIF and Cabrillo

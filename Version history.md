@@ -4,6 +4,7 @@ Rules (the same as OpenLogBook's): a new feature adds 1 to the middle number and
 
 | Version | Date | Kind | Change |
 |---|---|---|---|
+| 1.1.0 | 2026-12-30 | Feature, fix | Fixed: sound (AFSK) stopped after half a second while the radio stayed on the air. F1 to F12 write their message in the transmit box, and it goes out from there. LSB-D or USB-D for sound; a radio in LSB or USB goes to its data mode for a message and back, as with OpenLogBook's Voice Key; a message when the radio does not take its sound from USB, and a menu item that sets it. A test of the sound output. Callsign lookup with the methods of OpenLogBook. The words External Logging, as in OpenLogBook |
 | 1.0.0 | 2026-12-30 | Start | First program: receives and sends RTTY by sound or FSK, radio control, messages, contests, contacts into OpenLogBook |
 
-Files in `src/shared` come from OpenLogBook 2.1.10. Changed there: other names for the program, its test variables and its window classes; the RTS and DTR lines of a serial port can be set (`Port::line`); equal columns with gaps between them (`Grid`).
+Files in `src/shared` come from OpenLogBook 2.1.10. Changed there: other names for the program, its test variables and its window classes; the RTS and DTR lines of a serial port can be set (`Port::line`); equal columns with gaps between them (`Grid`); `Stream` in `sound.h` never keeps sound back; `Output` in `sound.h` measures an output. `src/lookup.cpp` has the lookups of OpenLogBook 2.1.11 (`qrz.cpp`, `datasources.cpp`).

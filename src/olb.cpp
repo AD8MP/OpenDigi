@@ -261,7 +261,7 @@ void Olb::log_main(const Row& q) {
             // first a look whether OpenLogBook is there at all: a message nobody receives is lost
             Writer beat(0);
             beat.n(3, 4); beat.s(APP_VERSION); beat.s("");
-            if (!probe(w_->udp, beat.d) || !probe(w_->udp, msg)) why = "OpenLogBook is not listening. Start it, and turn on Tools > WSJT-X / JTDX there";
+            if (!probe(w_->udp, beat.d) || !probe(w_->udp, msg)) why = "OpenLogBook is not listening. Start it, and turn on Tools > External Logging there";
             { std::lock_guard<std::mutex> g(mx_); st_.heard = why.empty(); }
         }
         ui::post([this, gen, id, why]() { if (gen_ == gen) h_.logged(id, why.empty(), why); });

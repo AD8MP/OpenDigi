@@ -39,6 +39,10 @@ public:
     size_t waiting();                                         // letters not sent yet
     Str take_sent();                                          // letters that went out
     Str send_problem();                                       // once
+    Str send_note();                                          // once: where the sound goes, or why none may arrive
+    bool note_bad() const { return note_bad_; }
+    // Sound without a radio, to hear or measure an output: some letters, 3 seconds. Blocks; the answer says what arrived
+    static Str try_output(const Settings& s, const Str& device_id, Tones t);
 private:
     void hear(Settings s, Str device);
     void talk(Settings s, Str device, Tones t);
@@ -52,7 +56,8 @@ private:
     std::vector<std::vector<float>> rows_;
     std::vector<rtty::Decoder::Cross> cross_;
     std::unique_ptr<rtty::Spectrum> spec_;
-    Str rx_problem_, tx_problem_, sent_;
+    Str rx_problem_, tx_problem_, note_, sent_;
+    std::atomic<bool> note_bad_{false};
     std::deque<char> queue_;
     std::atomic<bool> sending_{false}, stay_{false}, quit_{false}, carrier_{false};
 };

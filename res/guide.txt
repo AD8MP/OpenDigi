@@ -1,7 +1,7 @@
 # First steps
 OpenRTTY receives and sends radioteletype (RTTY) with your radio and your computer, and gives your contacts to OpenLogBook. To be ready to receive takes four steps:
 - *Settings > Station*: your callsign, name, state and grid.
-- *Settings > Sound*: the sound input and output of your radio, often named USB Audio CODEC.
+- *Settings > Sound*: the sound input and output of your radio, often named USB Audio CODEC. Press *Test* to hear or measure the output.
 - *Settings > Radio*: your radio and its COM port. Press *Test connection*.
 - *Settings > OpenLogBook*: see the chapter below.
 Then press *Radio to RTTY* and tune to 14.080 to 14.100 MHz by day, or 7.040 to 7.050 and 7.080 to 7.100 MHz in the evening.
@@ -17,7 +17,7 @@ The dark picture shows the band as the radio hears it: 300 to 3300 Hz of sound, 
 - *Tune radio to signal* (Ctrl+N) moves the radio so that the signal is at the usual tones, where the radio's narrow filters are.
 
 ## Nothing readable comes in
-- Try *Reverse*. The other station may be upside down, or your radio is in the wrong sideband. RTTY is on LSB on every band.
+- Try *Reverse*. The other station may be upside down, or your radio is in the wrong sideband. OpenRTTY reads the mode of the radio and turns the tones round for USB by itself; without radio control choose the sideband in *Settings > Sound*.
 - Some stations use another speed or shift: look in the *Modem* menu. Amateurs nearly always use 45.45 baud and 170 Hz.
 - Narrow the radio's filter to 500 Hz or 300 Hz when a strong station is beside yours.
 - Turn the noise reduction of the radio off, and use a fast AGC.
@@ -27,9 +27,19 @@ Callsigns are underlined: blue is new, gray is one you worked before on this ban
 
 # Sending
 There are two ways. Choose in *Settings > Keying*.
-- *Sound (AFSK)*: the radio is in LSB with data (LSB-D) and sends the tones of the computer. It works with every radio.
+- *Sound (AFSK)*: the radio is in LSB or USB with data (LSB-D, USB-D) and sends the tones of the computer. It works with every radio.
 - *FSK*: the radio is in its RTTY mode and makes the tones itself. The computer only switches a line of a COM port. The radio's own RTTY filters are then at hand.
 *Set the level for sound*: put the radio at the power it can bear all the time, often half of its power. Send a steady tone (*Modem > Send a steady tone*). Lower the level in *Settings > Sound* until the ALC meter just stops moving. Too much makes your signal wide and hard to read.
+
+## LSB-D and USB-D
+Choose in the *Radio* menu: *Sound in LSB-D* is the usual one, *Sound in USB-D* works just as well. The tones change places, so that your signal on the air is the same. *Radio to RTTY* puts the radio in the mode you chose.
+When the radio is in plain LSB or USB, OpenRTTY puts it in the data mode for the message, and back afterwards. OpenLogBook's Voice Key does the same. Without the data mode the radio would send its microphone.
+
+## The radio transmits, but without power
+- The line at the bottom says which sound output is used. It must be the radio, not your speakers: *Settings > Sound*.
+- "The radio takes its sound from MIC": choose *Radio > Set the radio to take data sound from USB*. That sets DATA MOD in the radio's menu.
+- "Muted or at volume 0": press *Windows volume* in *Settings > Sound*, and turn up the output of the radio, and OpenRTTY in the list of programs.
+- Raise the *Sending level*, or the USB MOD level in the radio's menu.
 
 ## Icom radios, such as the IC-7300
 - Sound: set DATA MOD to USB, and choose CAT command in *Settings > Keying*.
@@ -37,7 +47,8 @@ There are two ways. Choose in *Settings > Keying*.
 - The IC-7300MKII has two USB ports. OpenLogBook can use one while OpenRTTY uses the other.
 
 ## Messages
-*F1 to F12* send a whole message and go back to receive. There are three sets: Everyday, Contest: run (you call CQ) and Contest: S&P (search and pounce, you answer). *Edit messages* changes them.
+*F1 to F12* write a message in the white box and send it at once, then the radio goes back to receive. What went out turns gray. Press another key meanwhile and its message follows. To read or change a message before it goes out, turn off *Settings > F1 to F12 send at once*: Ctrl+T then sends what is in the box.
+When a message cannot be sent, it stays in the box and the line at the bottom says why. There are three sets: Everyday, Contest: run (you call CQ) and Contest: S&P (search and pounce, you answer). *Edit messages* changes them.
 *Esc* stops at once.
 
 ## Typing
@@ -54,6 +65,11 @@ An ordinary contact goes like this. K1ABC calls:
 - F6 says 73, logs the contact and sends it to OpenLogBook.
 *KN* means: only you, please. *K* means: anyone. *SK* is the end. *BTU* is back to you.
 *Enter* logs a contact at any time.
+
+## Who is it?
+When you enter a callsign, OpenRTTY looks the station up. It uses the lookups of OpenLogBook in the order you chose there (*Tools > Lookup methods*): QRZ.com, HamQTH.com, the offline callbook, your log and the country list. Name, state, CQ zone and grid are filled in when they are empty. Below the buttons you see who and where the station is, how far, and where to turn the antenna.
+In a contest the state, the zone and a name that belongs to the exchange are only shown. Log what you hear.
+OpenLogBook need not run for this. OpenRTTY reads its folder, also the accounts for QRZ.com and HamQTH.com, and changes nothing there. *Settings > Lookup* shows what was found. Without OpenLogBook you can enter your own accounts there.
 
 # Contests
 Choose the contest in the *Contest* menu. The form then asks for what the other station sends, and the messages have what you send.
@@ -73,7 +89,7 @@ Read the rules of the contest before you send in a log.
 OpenRTTY works alone, and keeps your contacts in its own list. With OpenLogBook running, they go there too. The corner at the bottom right shows the state; click it for the settings.
 
 ## Everyday contacts
-In OpenLogBook turn on *Tools > WSJT-X / JTDX link*. OpenRTTY then hands over each contact the way WSJT-X does. OpenLogBook looks the station up, saves it, and sends it to your online logs if it does that for your other contacts. It also shows the station you are working and your frequency.
+In OpenLogBook turn on *Tools > External Logging*. OpenRTTY then hands over each contact the way WSJT-X does. The UDP port must be the same in both: *Settings > External* there, *Settings > OpenLogBook* here. OpenLogBook looks the station up, saves it, and sends it to your online logs if it does that for your other contacts. It also shows the station you are working and your frequency.
 While that link is on, OpenLogBook leaves the COM port of your radio to OpenRTTY.
 
 ## Contest contacts

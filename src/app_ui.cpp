@@ -58,10 +58,17 @@ void App::build_menu() {
     item(m, 332, "Send a steady tone for 15 seconds, to set the level", [this]() { toggle_tune(); });
     m = sub("Radio");
     item(m, 340, "Put the radio in the mode for RTTY", [this]() { radio_mode(); });
+    item(m, 343, "Sound in LSB-D (the usual one)", [this]() { sideband("LSB"); });
+    item(m, 344, "Sound in USB-D", [this]() { sideband("USB"); });
+    line(m);
     item(m, 341, "Bring the signal to the usual tones (tunes the radio)\tCtrl+N", [this]() { net_radio(); });
     k = in(m, "Go to the RTTY part of a band");
     for (auto& p : PLACES) { const double f = p.mark; item(k, p.id, p.text, [this, f]() { tune_radio(f); }); }
     line(m);
+    item(m, 345, "Set the radio to take data sound from USB", [this]() {
+        if (engine.sending()) { status("The radio is transmitting.", true); return; }
+        radio.sound_from_usb([this](const Str& t, bool bad) { ui::post([this, t, bad]() { status(t, bad); }); });
+    });
     item(m, 342, "Connect again", [this]() { radio.start(store.all()); });
     m = sub("Contest");
     id = 200;
@@ -70,9 +77,10 @@ void App::build_menu() {
     item(m, 230, "Contest settings...", [this]() { open_contest_settings(this); });
     m = sub("Settings");
     id = 240;
-    for (auto t : {"Station...", "Sound...", "Radio...", "Keying...", "OpenLogBook..."}) { const int page = id - 240; item(m, id++, t, [this, page]() { open_settings(this, page); }); }
+    for (auto t : {"Station...", "Sound...", "Radio...", "Keying...", "OpenLogBook...", "Lookup..."}) { const int page = id - 240; item(m, id++, t, [this, page]() { open_settings(this, page); }); }
     line(m);
     item(m, 250, "Messages F1 to F12...", [this]() { open_macros(this); });
+    item(m, 251, "F1 to F12 send at once", [this]() { set_option("fkeys_send", store.on("fkeys_send") ? "0" : "1"); });
     m = sub("Help");
     item(m, 260, "User's Guide", [this]() { open_guide(this); });
     item(m, 261, "About OpenRTTY", [this]() {
@@ -90,6 +98,8 @@ void App::show_menu_state() {
     int id = 120;
     for (auto& [name, x] : color_schemes()) tick(id++, store.get("color_scheme") == name);
     tick(130, store.on("night"));
+    tick(251, store.on("fkeys_send"));
+    CheckMenuRadioItem(menu_, 343, 344, store.get("sideband") == "USB" ? 344 : 343, MF_BYCOMMAND);
     id = 200;
     for (auto& c : contests()) tick(id++, store.get("contest") == c.key);
     set_check(afc_, store.on("afc"));
@@ -114,7 +124,7 @@ void App::build_ui() {
     Grid* left = top->add_group(group(" New Contact "), 0, 0, NSEW);
     left->vgap = S(3);
     left->col_weight(0, 1);
-    left->row_weight(5, 1);
+    left->row_weight(6, 1);
     form_ = left->add_grid(0, 0, EW);
     form_->hgap = S(6);
     form_->vgap = S(2);
@@ -154,14 +164,16 @@ void App::build_ui() {
     b->col_weight(2, 1);
     sends_ = label("", f_small_bold, SS_ENDELLIPSIS | SS_CENTERIMAGE);
     left->add(sends_, 2, 0, S(330), lh + S(4), EW);
+    info_ = label("", f_small, SS_NOPREFIX);
+    left->add(info_, 3, 0, S(330), lh * 4 + S(4), EW);
     clock_ = label("", f_mono_big);
-    left->add(clock_, 3, 0, S(330), line_h(f_mono_big), EW);
+    left->add(clock_, 4, 0, S(330), line_h(f_mono_big), EW);
     lbl_["prev"] = label("Previous QSOs with this station", f_small, SS_ENDELLIPSIS);
-    left->add(lbl_["prev"], 4, 0, S(330), lh, EW);
+    left->add(lbl_["prev"], 5, 0, S(330), lh, EW);
     prev_.attach(this, listview(LVS_NOSORTHEADER));
     prev_.columns({"Date", "UTC", "Band", "Mode", "Rcvd"}, {84, 50, 50, 64, 50});
     prev_.sortable = false;
-    left->add(prev_.hwnd, 5, 0, S(330), S(60), NSEW);
+    left->add(prev_.hwnd, 6, 0, S(330), S(60), NSEW);
 
     // ---- right: the signal and the text
     Grid* right = top->add_grid(0, 1, NSEW);

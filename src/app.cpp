@@ -104,12 +104,17 @@ void App::settings_changed(const Settings& was) {
                 if (name.empty()) name = u::split(u::get(r, "name") + " ", ' ')[0];
             }
             prev_.set_rows(v);
-            if (!name.empty() && u::trim(text(fld_["name"])).empty() && !contest().name) set_text(fld_["name"], u::upper(name));
+            if (!name.empty() && u::trim(text(fld_["name"])).empty() && (!contest().name || contest().key.empty())) { set_text(fld_["name"], u::upper(name)); filled_["name"] = u::upper(name); }
         };
         olb.start(now, h);
         if (!contest_log_.empty()) olb.watch_contest(contest_log_);
     }
-    if (changed({"shift", "reverse"})) tune_sound(middle_);
+    if (changed({"lookup_on", "olb_dir", "qrz_user", "qrz_pass", "hamqth_user", "hamqth_pass"})) {
+        lookup.configure(now);
+        last_call_.clear();
+        if (!was.empty()) call_typed();
+    }
+    if (changed({"shift", "reverse", "sideband"})) tune_sound(middle_);
     if (changed({"contest_id", "contest_exchange", "my_state", "my_name", "my_zone", "next_nr"})) contest_changed();
     engine.options(store.on("afc"), 0.45 + 0.4 * (double)SendMessageW(squelch_, TBM_GETPOS, 0, 0) / 100);
     show_menu_state();
@@ -183,8 +188,11 @@ void App::radio_mode() {
     if (!rig_.connected) { status("The radio is not connected.", true); return; }
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
     const bool fsk = store.get("method") == "fsk";
-    static const StrVec F = {"RTTY", "FSK", "RTTY-L"}, A = {"LSB-D", "PKTLSB", "DATA-L", "DATA-LSB", "LSB-D1", "PKT-L", "DIGL", "D-LSB", "LSB"};
-    for (auto& want : fsk ? F : A)
+    // the names radios have for LSB and USB with data, as in OpenLogBook's Voice Key
+    static const StrVec F = {"RTTY", "FSK", "RTTY-L"}, L = {"LSB-D", "LSB-D1", "DATA-L", "DATA-LSB", "PKT-L", "PKTLSB", "PSK-L", "DIGL", "D-LSB", "LSB-DATA", "LSB"},
+                        U = {"USB-D", "USB-D1", "DATA-U", "DATA-USB", "PKT-U", "PKTUSB", "PSK-U", "DIGU", "D-USB", "USB-DATA", "USB"};
+    const Str side = store.get("sideband") == "USB" ? "USB" : "LSB";
+    for (auto& want : fsk ? F : side == "USB" ? U : L)
         for (auto& m : radio.modes()) if (u::upper(m) == want) {
             if (rig_.mode == m) { status("The radio is in " + m + "."); return; }
             // the station that is heard stays: its mark moves to the usual tone, and the dial with it
@@ -198,7 +206,13 @@ void App::radio_mode() {
             status("The radio is set to " + m + ".");
             return;
         }
-    radio.set_mode(fsk ? "RTTY" : "LSB");
+    radio.set_mode(fsk ? "RTTY" : side);
+}
+void App::sideband(const Str& s) {
+    if (engine.sending()) { status("The radio is transmitting.", true); return; }
+    set_option("sideband", s);
+    if (store.get("method") == "fsk") status("FSK uses the radio's RTTY mode. " + s + "-D is for sound: Settings > Keying.");
+    else if (rig_.connected) radio_mode();
 }
 
 // ---------------------------------------------------------------- what comes in
@@ -211,11 +225,19 @@ void App::tick() {
         const Str p = engine.send_problem();
         if (!p.empty()) status(p, true);
         else status("Receiving.");
-        typing_ = ending_ = tuning_ = false;
+        engine.send_note();
+        if (message_ && typing_) {                           // it was broken off
+            const Str t = text(txbox_);
+            clear_typed();
+            if (!p.empty()) { put_message(t); unsent_ = text(txbox_); }
+        }
+        typing_ = ending_ = tuning_ = message_ = false;
         set_text(tx_btn_, "Transmit (Ctrl+T)");
         if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", theme.text); lines_ = 1; }
     }
+    if (sending) { const Str n = engine.send_note(); if (!n.empty()) status(n, engine.note_bad()); }
     if (sending != was_sending_) { was_sending_ = sending; last_status_ = 0; slow_tick(); }
+    if (again_ && !sending) { again_ = false; send_message(); }
     if (tuning_ && u::mono_seconds() > tune_until_) stop_sending();
     if (typing_) feed_typed();
     auto rows = engine.take_rows();
@@ -348,7 +370,7 @@ bool App::can_transmit() {
     if (rig_.on && !rig_.connected && store.get("ptt") == "cat") { status("The radio is not connected.", true); return false; }
     if (rig_.connected && !rig_.mode.empty()) {
         if (fsk && !fsk_mode(rig_.mode)) { status("FSK needs the radio in RTTY, and it is in " + rig_.mode + ". Press Radio to RTTY.", true); return false; }
-        if (!fsk && !sound_mode(rig_.mode)) { status("Sound is sent in LSB or its data mode, and the radio is in " + rig_.mode + ". Press Radio to RTTY.", true); return false; }
+        if (!fsk && !sound_mode(rig_.mode)) { status("Sound is sent in LSB-D or USB-D, and the radio is in " + rig_.mode + ". Press Radio to RTTY.", true); return false; }
     }
     return true;
 }
@@ -361,15 +383,40 @@ void App::transmit(const Str& text, bool stay) {
     last_status_ = 0;
     slow_tick();
 }
-void App::stop_sending() { typing_ = ending_ = false; engine.stop_send(); }
+void App::stop_sending() { again_ = false; if (!message_) typing_ = ending_ = false; engine.stop_send(); }
+void App::clear_typed() { set_text(txbox_, ""); typed_ = 0; unsent_.clear(); }
+void App::put_message(const Str& t) {   // at the end of the typing box, in the color of text that is still to be sent
+    if (!unsent_.empty() && !typing_ && text(txbox_) == unsent_) clear_typed();   // instead of the one that could not be sent
+    unsent_.clear();
+    SendMessageW(txbox_, WM_SETREDRAW, FALSE, 0);
+    CHARRANGE end{-1, -1};
+    SendMessageW(txbox_, EM_EXSETSEL, 0, (LPARAM)&end);
+    CHARFORMAT2W f{};
+    f.cbSize = sizeof f;
+    f.dwMask = CFM_COLOR;
+    f.crTextColor = theme.text;
+    SendMessageW(txbox_, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&f);
+    SendMessageW(txbox_, EM_REPLACESEL, TRUE, (LPARAM)u::W(t).c_str());
+    SendMessageW(txbox_, WM_SETREDRAW, TRUE, 0);
+    SendMessageW(txbox_, EM_SCROLLCARET, 0, 0);
+    InvalidateRect(txbox_, nullptr, TRUE);
+}
+void App::send_message() {
+    if (engine.sending()) { if (!typing_) again_ = true; return; }   // it goes out with the rest, or as soon as the last one is off the air
+    transmit("", true);
+    if (!engine.sending()) return;
+    typing_ = ending_ = message_ = true;
+    set_text(tx_btn_, "Finishing...");
+}
 void App::toggle_transmit() {
     if (tuning_) { stop_sending(); return; }
     if (typing_ && !ending_) { ending_ = true; set_text(tx_btn_, "Finishing..."); return; }   // what is typed still goes out
-    if (ending_) { ending_ = false; set_text(tx_btn_, "Receive (Ctrl+T)"); return; }
+    if (ending_) { ending_ = message_ = false; set_text(tx_btn_, "Receive (Ctrl+T)"); return; }
     if (engine.sending()) { status("A message is being sent. Esc stops it.", true); return; }
     transmit("", true);
     if (!engine.sending()) return;
     typing_ = true;
+    message_ = false;
     set_text(tx_btn_, "Receive (Ctrl+T)");
     SetFocus(txbox_);
     SendMessageW(txbox_, EM_SETSEL, (WPARAM)-1, -1);
@@ -414,8 +461,7 @@ void App::feed_typed() {
     if (ending_ && typed_ >= n && engine.waiting() == 0) {
         engine.end_send();
         typing_ = false;
-        set_text(txbox_, "");
-        typed_ = 0;
+        clear_typed();
     }
 }
 Str App::expand(const Str& t0, bool& log, bool& clear) {
@@ -443,12 +489,21 @@ void App::press(int i) {
     bool log, clear;
     const Str t = expand(m.text, log, clear);
     const bool words = !u::trim(t).empty();
-    if (words && !engine.sending() && !can_transmit()) return;
-    if (log && !log_contact()) return;                     // it said what is missing; nothing is sent
-    if (words) {
-        if (engine.sending()) engine.type(t);
-        else transmit(t, false);
+    if (words && !store.on("fkeys_send") && !typing_) {    // only written: Ctrl+T sends it
+        if (log && !log_contact()) return;
+        put_message(t);
+        SetFocus(txbox_);
+        status("Press Ctrl+T to send what is in the box.");
+        if (clear) clear_form();
+        return;
     }
+    if (words && !engine.sending() && !can_transmit()) {   // it said why. The message waits in the box
+        put_message(t);
+        unsent_ = text(txbox_);
+        return;
+    }
+    if (log && !log_contact()) return;                     // it said what is missing; nothing is sent
+    if (words) { put_message(t); send_message(); }
     if (clear) clear_form();
 }
 
@@ -459,6 +514,7 @@ void App::clear_form() {
     for (auto k : {"rst_sent", "rst_rcvd"}) enable(fld_[k], contest().rst);
     time_on_.clear();
     last_call_.clear();
+    forget_station();
     set_text(dupe_, "");
     prev_.set_rows({});
 }
@@ -470,7 +526,64 @@ void App::call_typed() {
     if (call == last_call_) return;
     last_call_ = call;
     prev_.set_rows({});
+    forget_station();
     if (looks_like_call(call)) { olb.ask_previous(call); last_status_ = 0; }
+    if (call.size() >= 3 && store.on("lookup_on")) look_timer_ = after(700, [this]() { look_timer_ = 0; look_up(); });   // when the typing pauses
+}
+void App::forget_station() {
+    if (look_timer_) { kill_timer(look_timer_); look_timer_ = 0; }
+    look_seq_++;
+    look_.clear();
+    for (auto& [k, v] : filled_) if (u::trim(text(fld_[k])) == v) set_text(fld_[k], "");
+    filled_.clear();
+    set_text(info_, "");
+}
+void App::look_up() {
+    const Str call = u::upper(u::trim(text(fld_["call"]))), grid = store.get("my_gridsquare"), base = base_call(call);
+    if (call.size() < 3) return;
+    std::vector<Row> mine;
+    for (auto it = store.contacts.rbegin(); it != store.contacts.rend() && mine.size() < 25; ++it) if (u::get(*it, "call") == call || u::get(*it, "call") == base) mine.push_back(*it);
+    const int seq = ++look_seq_;
+    set_text(info_, "Looking up " + call + "...");
+    using R = std::pair<Row, StrVec>;
+    Lookup* l = &lookup;
+    run_bg<R>([l, call, grid, mine]() { StrVec e; Row r = l->find(call, grid, mine, e); return R{r, e}; },
+              [this, seq, call](R r) { if (seq == look_seq_) looked_up(call, r.first, r.second); },
+              [this, seq](const Str& e) { if (seq == look_seq_) set_text(info_, "The lookup failed: " + e); });
+}
+// Only empty boxes are filled, or what an earlier lookup put there. In a contest what the other station sends must be copied, so there the
+// lookup is only shown
+void App::looked_up(const Str& call, const Row& r, const StrVec& errors) {
+    look_ = r;
+    const Contest& c = contest();
+    auto g = [&](const char* k) { return u::get(r, k); };
+    auto fill = [&](const Str& k, const Str& v) {
+        const Str was = u::trim(text(fld_[k]));
+        if (v.empty() || (!was.empty() && was != u::get(filled_, k))) return;
+        set_text(fld_[k], v);
+        filled_[k] = v;
+    };
+    if (!c.name || c.key.empty()) fill("name", u::upper(u::split(g("name") + " ", ' ')[0]));
+    if (c.key.empty()) { if (is_place(u::upper(g("state")))) fill("qth", u::upper(g("state"))); fill("zone", g("cqz")); }
+    fill("grid", u::upper(g("gridsquare")));
+
+    StrVec town, facts, src;
+    const Str who = g("fullname").empty() ? g("name") : g("fullname");
+    for (auto k : {"qth", "state"}) if (!g(k).empty()) town.push_back(g(k));
+    if (!g("country").empty()) facts.push_back(g("country"));
+    if (!g("cnty").empty()) facts.push_back(g("cnty") + " Co.");
+    if (!g("license_class").empty()) facts.push_back("Class " + g("license_class"));
+    Str place;
+    if (!g("cqz").empty()) place += "CQ " + g("cqz") + "  ITU " + g("ituz") + "   ";
+    if (auto km = u::to_double(g("dist_km"))) place += (g("loc_quality") == "grid" ? "" : "about ") + fmt_dist(*km, "mi") + ", beam " + u::fmt("%.0f\xC2\xB0", u::to_double(g("sp_bearing")).value_or(0));
+    for (auto& s : u::split(g("sources"), ',', true)) if (s != "cty") src.push_back(s);
+    StrVec lines;
+    if (!who.empty() || !town.empty()) lines.push_back(who + (who.empty() || town.empty() ? "" : ", ") + u::join(town, ", "));
+    if (!facts.empty()) lines.push_back(u::join(facts, "   "));
+    if (!place.empty()) lines.push_back(place);
+    lines.push_back(!src.empty() ? "From " + u::join(src, ", ") : lines.empty() ? call + " is not known." : Str("From the country list only"));
+    set_text(info_, u::join(lines, "\n"));
+    if (!errors.empty()) status(u::join(errors, "; "), true);
 }
 std::vector<Row> App::contest_contacts() {
     const Contest& c = contest();
@@ -520,6 +633,7 @@ Row App::form_row() {
         if (!q["_zone"].empty()) q["cqz"] = q["_zone"];
         if (!q["_text"].empty()) q["srx_string"] = q["_text"];
         for (auto k : {"_qth", "_zone", "_text"}) q.erase(k);
+        if (u::get(look_, "call") == q["call"]) for (auto k : {"qth", "cnty", "country", "dxcc", "cont", "ituz"}) q[k] = u::get(look_, k);
         return q;
     }
     q["contest_id"] = c.id.empty() ? u::upper(u::get(s, "contest_id")) : c.id;

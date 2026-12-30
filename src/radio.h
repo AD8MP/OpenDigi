@@ -16,13 +16,18 @@ public:
     void stop();
     RadioState state();
     // for the thread that transmits. They throw a CatError
-    void ptt(bool on);
+    void ptt(bool on, bool sound = false);       // sound: that of the computer goes out, not the microphone
+    // Before and after sound is sent, as OpenLogBook's Voice Key does: a radio in LSB or USB goes to LSB-D or USB-D for the message,
+    // and back. Throws when the radio's menu takes the sound from somewhere else than the sound device `out`
+    void sound_begins(const Str& out);
+    void sound_ends();
     bool key(bool space);                        // FSK: false when the line could not be set
     void hold(bool on);                          // nobody else asks the radio
     // from the window; they are done by the reading thread
     void set_freq(double mhz);
     void set_mode(const Str& mode);
     StrVec modes();                              // those the radio offers
+    void sound_from_usb(std::function<void(const Str& said, bool bad)> done);   // the radio's menu: with data mode on, from USB
     // FSK or PTT needs a port of its own. "" when it is open or not needed
     Str line_problem();
 private:
@@ -40,6 +45,8 @@ private:
     Str lines_problem_;
     std::atomic<bool> stop_{false}, hold_{false};
     std::thread th_;
+    Str back_;                                   // the mode to go back to after sending
+    int back_filter_ = 0;
     Str ptt_ = "none", ptt_port_, fsk_port_;
     bool fsk_rts_ = false, fsk_invert_ = false, fsk_ = false;
 };

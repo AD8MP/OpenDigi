@@ -4,6 +4,7 @@
 #include "shared/paintbox.h"
 #include "contest.h"
 #include "engine.h"
+#include "lookup.h"
 #include "macros.h"
 #include "olb.h"
 #include "radio.h"
@@ -20,6 +21,7 @@ public:
     Radio radio;
     Engine engine{radio};
     Olb olb;
+    Lookup lookup;
 
     void status(const Str& s, bool bad = false);
     void settings_changed(const Settings& was);  // starts again what needs it
@@ -57,6 +59,9 @@ private:
     void radio_mode();
     // sending
     void press(int i);
+    void put_message(const Str& t);              // into the typing box
+    void send_message();                         // what is in the typing box, and back to receive
+    void clear_typed();
     void transmit(const Str& text, bool stay);
     bool can_transmit();
     void toggle_transmit();
@@ -69,6 +74,10 @@ private:
     bool log_contact();
     void clear_form();
     void call_typed();
+    void look_up();                              // who it is, as OpenLogBook does
+    void looked_up(const Str& call, const Row& r, const StrVec& errors);
+    void forget_station();                       // what the lookup filled in
+    void sideband(const Str& s);                 // LSB-D or USB-D
     Str dupe(const Str& call, const Str& band);
     std::vector<Row> contest_contacts();
     void hand_over(const Row& q);                // to OpenLogBook
@@ -80,7 +89,7 @@ private:
 
     std::map<Str, HWND> fld_, lbl_;
     ui::Grid *form_ = nullptr;
-    HWND rx_ = nullptr, txbox_ = nullptr, tx_btn_ = nullptr, dupe_ = nullptr, status_ = nullptr, clock_ = nullptr, lamp_ = nullptr, rig_lbl_ = nullptr, olb_lbl_ = nullptr,
+    HWND rx_ = nullptr, txbox_ = nullptr, tx_btn_ = nullptr, dupe_ = nullptr, status_ = nullptr, clock_ = nullptr, lamp_ = nullptr, rig_lbl_ = nullptr, olb_lbl_ = nullptr, info_ = nullptr,
          tone_lbl_ = nullptr, afc_ = nullptr, rev_ = nullptr, lock_ = nullptr, bank_ = nullptr, sends_ = nullptr, squelch_ = nullptr, count_ = nullptr;
     HWND macro_[MACROS] = {};
     PaintBox fall_, cross_box_, meter_;
@@ -92,6 +101,8 @@ private:
     double middle_ = 2210, tx_middle_ = 2210;
     bool was_inverted_ = false, was_sending_ = false, tuning_ = false, ending_ = false;
     bool number_sent_ = false, typing_ = false;                        // Transmit is on: what is typed goes out
+    bool message_ = false, again_ = false;       // a message of a key goes out; send what came after it
+    Str unsent_;                                 // a message that could not be sent is still in the box
     size_t typed_ = 0;                           // letters of the typing box that went out
     int lines_ = 0;                              // line ends since the last letter
     Str word_;                                   // the word that is coming in
@@ -102,6 +113,8 @@ private:
     std::vector<Row> remote_;                    // the contest's log in OpenLogBook
     Str contest_log_;
     RadioState rig_;
+    Row look_, filled_;                          // the station that was looked up; what the form got from that
+    int look_seq_ = 0, look_timer_ = 0;
 };
 void open_settings(App* app, int page = 0);
 void open_macros(App* app);

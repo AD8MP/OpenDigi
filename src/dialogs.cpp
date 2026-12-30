@@ -58,7 +58,7 @@ public:
         root.margin = S(8);
         root.col_weight(0, 1);
         root.row_weight(1, 1);
-        const StrVec names = {"Station", "Sound", "Radio", "Keying", "OpenLogBook"};
+        const StrVec names = {"Station", "Sound", "Radio", "Keying", "OpenLogBook", "Lookup"};
         pages_.tabs = tabs(names, nullptr);
         root.add(pages_.tabs, 0, 0, S(200), S(26), EW);
         for (size_t i = 0; i < names.size(); i++) {
@@ -73,6 +73,7 @@ public:
         radio(pages_.pages[2]);
         keying(pages_.pages[3]);
         logbook(pages_.pages[4]);
+        lookups(pages_.pages[5]);
         on_notify(pages_.tabs, [this](NMHDR* n) -> LRESULT { if (n->code == TCN_SELCHANGE) pages_.select(TabCtrl_GetCurSel(pages_.tabs)); return 0; });
         ok_cancel(this, 2, [this]() { save(); });
         fit_window(this);
@@ -131,6 +132,7 @@ private:
         hint(this, g, r++, 1, "The messages on F1 to F12 use these, and every contact is saved with them.");
     }
     void sound(Grid* g) {
+        const auto olb = voice_key();
         for (bool input : {true, false}) {
             const Str key = input ? "sound_in" : "sound_out";
             Options o;
@@ -140,7 +142,9 @@ private:
                 for (int n = 2; std::any_of(o.begin(), o.end(), [&](auto& x) { return x.first == name; }); n++) name = d.name + u::fmt("  (%d)", n);
                 o.push_back({name, d.id});
                 if (radio.empty() && snd::radio_like(d.name)) radio = d.id;
+                if (!input && d.id == olb) olb_name_ = name;
             }
+            if (!input && !olb_name_.empty()) radio = olb;
             const Str now = u::get(s_, key);
             const bool there = std::any_of(o.begin(), o.end(), [&](auto& x) { return x.second == now; });
             if (now.empty() && !radio.empty()) s_[key] = radio;                                    // a guess, to be saved by you
@@ -149,16 +153,79 @@ private:
             choice(g, input ? 0 : 2, key, input ? "From the radio" : "To the radio", o, 50);
             hint(this, g, input ? 1 : 3, 1, input ? "The sound input the radio is heard on: often \"USB Audio CODEC\", never your own microphone." : "Needed for sound (AFSK). Never choose the speakers of the computer.");
         }
-        add_label(this, g, 4, 0, "Sending level");
-        Grid* l = g->add_grid(4, 1, W_);
+        Grid* t = g->add_grid(4, 1, EW);
+        t->hgap = S(6);
+        t->col_weight(3, 1);
+        try_ = button("Test", [this]() { try_sound(); });
+        t->add(try_, 0, 0, button_w("Test") + S(16), button_h(), W_);
+        t->add(button("Windows volume", []() { u::open_shell("ms-settings:apps-volume"); }), 0, 1, button_w("Windows volume"), button_h(), W_);
+        const bool other = !olb_name_.empty() && u::get(s_, "sound_out") != olb;
+        tried_ = label(other ? "OpenLogBook's Voice Key sends to " + olb_name_ + "." : "Test plays three seconds. The radio stays on receive.", f_small);
+        if (!other) color(tried_, GREY);
+        t->add(tried_, 0, 3, S(330), line_h(f_small) * 2 + S(4), EW);
+        if (other) {
+            HWND use = button("Use that", [this]() { set_combo(options_["sound_out"].first, olb_name_); set_text(tried_, "Press Save to keep it."); });
+            t->add(use, 0, 2, button_w("Use that"), button_h(), W_);
+        }
+        add_label(this, g, 5, 0, "Sending level");
+        Grid* l = g->add_grid(5, 1, W_);
         level_ = make(TRACKBAR_CLASSW, "", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS);
         SendMessageW(level_, TBM_SETRANGE, TRUE, MAKELPARAM(1, 100));
         SendMessageW(level_, TBM_SETPOS, TRUE, app_->store.num("level"));
         l->add(level_, 0, 0, S(260), button_h(), W_);
-        hint(this, g, 5, 1, "RTTY is on the air all the time while it sends. Set the radio to the power it can bear for that, often half. Then send a steady tone (Modem menu) and "
+        hint(this, g, 6, 1, "RTTY is on the air all the time while it sends. Set the radio to the power it can bear for that, often half. Then send a steady tone (Modem menu) and "
                             "lower this level, or the radio's USB level, until the ALC meter just stops moving. Too much level makes your signal wide.", 4);
-        choice(g, 6, "sideband", "Sideband without radio control", {{"LSB (usual for RTTY)", "LSB"}, {"USB", "USB"}}, 24);
-        hint(this, g, 7, 1, "Used only when no radio is chosen on the page Radio.");
+        choice(g, 7, "sideband", "Sideband for sound", {{"LSB-D (usual for RTTY)", "LSB"}, {"USB-D", "USB"}}, 24);
+        hint(this, g, 8, 1, "Radio to RTTY puts the radio in this mode. The tones fit themselves to it, so your signal is right in both. A radio in plain LSB or USB "
+                            "goes to its data mode for each message and back, as with OpenLogBook's Voice Key.", 3);
+    }
+    static Str voice_key() {                                 // the output OpenLogBook's Voice Key has for the radio
+        const Str dir = Lookup::folder("");
+        try { return u::get(Lookup::olb_settings(dir, {"voicekey_radio"}), "voicekey_radio"); } catch (std::exception&) { return ""; }
+    }
+    void try_sound() {
+        const Settings s = taken();
+        const Str id = u::get(s, "sound_out");
+        enable(try_, false);
+        uncolor(tried_);
+        set_text(tried_, "Playing...");
+        HWND me = hwnd;
+        auto done = [this, me](const Str& t) { if (IsWindow(me) && Window::from(me) == this) { set_text(tried_, t); enable(try_, true); } };
+        run_bg<Str>([s, id]() { return Engine::try_output(s, id, Tones{}); }, done, done);
+    }
+    void lookups(Grid* g) {
+        for (auto k : {"qrz_pass", "hamqth_pass"}) s_[k] = secret_read(u::get(s_, k));
+        tick(g, 0, "lookup_on", "Look up each new callsign");
+        hint(this, g, 1, 1, "The same lookups as in OpenLogBook, in the order of its Tools > Lookup methods. Empty boxes of New Contact are filled in. "
+                            "In a contest the state and zone are only shown, because there you must log what you hear.", 3);
+        add_label(this, g, 2, 0, "Folder of OpenLogBook");
+        Grid* f = g->add_grid(2, 1, EW);
+        f->hgap = S(6);
+        f->col_weight(0, 1);
+        v_["olb_dir"] = edit(u::get(s_, "olb_dir"));
+        f->add(v_["olb_dir"], 0, 0, S(300), edit_h(), EW);
+        f->add(button("Browse...", [this]() { const Str d = pick_folder(this, "The folder of OpenLogBook", text(v_["olb_dir"])); if (!d.empty()) { set_text(v_["olb_dir"], d); show_lookups(); } }), 0, 1, button_w("Browse..."), button_h(), W_);
+        hint(this, g, 3, 1, "Empty: the folder OpenLogBook beside the folder of OpenRTTY. Its accounts, offline callbook, log and country list are read there, never changed.", 2);
+        about_ = label("Looking...", f_small, SS_NOPREFIX);
+        color(about_, RGB(0x1a, 0x5a, 0x8a));
+        g->add(about_, 4, 1, S(600), line_h(f_small) * 3 + S(4), EW);
+        Grid* a = g->add_group(group(" Accounts of your own, only when OpenLogBook has none "), 5, 0, EW, 2, 1, {0, S(4), 0, S(4)});
+        a->col_weight(1, 1);
+        a->vgap = S(4);
+        entry(a, 0, "qrz_user", "QRZ.com username", 24);
+        entry(a, 1, "qrz_pass", "QRZ.com password", 24, ES_PASSWORD);
+        entry(a, 2, "hamqth_user", "HamQTH.com username", 24);
+        entry(a, 3, "hamqth_pass", "HamQTH.com password", 24, ES_PASSWORD);
+        hint(this, a, 4, 1, "The passwords are kept so that only your Windows account can read them.");
+        show_lookups();
+    }
+    void show_lookups() {
+        Settings s;
+        for (auto k : {"olb_dir", "qrz_user", "hamqth_user"}) s[k] = u::trim(v_.count(k) ? text(v_[k]) : u::get(s_, k));
+        for (auto k : {"qrz_pass", "hamqth_pass"}) s[k] = secret_keep(v_.count(k) ? text(v_[k]) : u::get(s_, k));
+        HWND me = hwnd;
+        auto done = [this, me](const Str& t) { if (IsWindow(me) && Window::from(me) == this) set_text(about_, t); };
+        run_bg<Str>([s]() { Lookup l; l.configure(s); return l.setup().about(); }, done, done);
     }
     void radio(Grid* g) {
         choice(g, 0, "rig_type", "Interface", {{"None", "none"}, {"Direct CAT (USB / serial port)", "cat"}, {"flrig (network)", "flrig"}, {"hamlib rigctld (network)", "rigctld"}}, 34, [this]() { interface_changed(); });
@@ -194,13 +261,13 @@ private:
         entry(net_, 0, "rig_host", "Host", 24);
         entry(net_, 1, "rig_port", "Port", 8, ES_NUMBER);
         choice(g, 3, "cat_poll_ms", "Read the radio every", {{"0.5 second", "500"}, {"1 second", "1000"}, {"2 seconds", "2000"}}, 14);
-        hint(this, g, 4, 0, "Only one program can have the radio's COM port. OpenLogBook leaves it to OpenRTTY while its \"WSJT-X / JTDX link\" (Tools menu) is on.\n"
+        hint(this, g, 4, 0, "Only one program can have the radio's COM port. OpenLogBook leaves it to OpenRTTY while its Tools > External Logging is on.\n"
                             "It then follows the frequency that OpenRTTY reads.", 3, 2);
         refresh_ports();
         model_changed(false);
     }
     void keying(Grid* g) {
-        choice(g, 0, "method", "Send with", {{"Sound (AFSK), the radio in LSB data mode", "afsk"}, {"FSK, the radio in RTTY mode", "fsk"}}, 40, [this]() { keying_changed(); });
+        choice(g, 0, "method", "Send with", {{"Sound (AFSK), the radio in LSB-D or USB-D", "afsk"}, {"FSK, the radio in RTTY mode", "fsk"}}, 40, [this]() { keying_changed(); });
         choice(g, 1, "ptt", "Put the radio on the air by", {{"CAT command", "cat"}, {"RTS line of a COM port", "rts"}, {"DTR line of a COM port", "dtr"}, {"Nothing: the radio does it (VOX, SEND)", "none"}}, 40, [this]() { keying_changed(); });
         port(g, 2, "ptt_port", "COM port of that line");
         hint(this, g, 3, 1, "Empty: the port of the radio on the page Radio.");
@@ -224,8 +291,8 @@ private:
         tick(a, 0, "olb_on", "Give contacts to OpenLogBook");
         entry(a, 1, "olb_addr", "Address", 18);
         entry(a, 2, "olb_port", "UDP port", 8, ES_NUMBER);
-        hint(this, a, 3, 0, "In OpenLogBook turn on Tools > WSJT-X / JTDX link. Contacts then go to its log at once: OpenLogBook looks the station up and saves it. "
-                            "127.0.0.1 is this computer. Turn the same link off in WSJT-X, or choose another port, if both run.", 3, 2);
+        hint(this, a, 3, 0, "In OpenLogBook turn on Tools > External Logging. Contacts then go to its log at once: OpenLogBook looks the station up and saves it. "
+                            "127.0.0.1 is this computer. The port is the one in its Settings > External. When another program, such as WSJT-X, logs there too, turn that off while OpenRTTY runs.", 3, 2);
         Grid* b = g->add_group(group(" Contests and earlier contacts "), 1, 0, EW, 2);
         b->col_weight(1, 1);
         b->vgap = S(4);
@@ -274,6 +341,10 @@ private:
         for (auto& [k, h] : c_) d[k] = checked(h) ? "1" : "0";
         for (auto& [k, x] : options_) d[k] = chosen(k);
         d["cat_model"] = combo_text(model_);
+        for (auto k : {"qrz_pass", "hamqth_pass"}) {
+            const Str kept = app_->store.get(k), now = text(v_[k]);
+            d[k] = secret_read(kept) == now ? kept : secret_keep(now);
+        }
         d["level"] = std::to_string(SendMessageW(level_, TBM_GETPOS, 0, 0));
         return d;
     }
@@ -319,6 +390,8 @@ private:
     std::map<Str, std::pair<HWND, Options>> options_;
     std::vector<HWND> ports_;
     Grid *cat_ = nullptr, *net_ = nullptr, *fsk_ = nullptr;
+    Str olb_name_;                                           // the output of OpenLogBook's Voice Key
+    HWND try_ = nullptr, tried_ = nullptr, about_ = nullptr;
     HWND model_ = nullptr, note_ = nullptr, result_ = nullptr, level_ = nullptr;
 };
 

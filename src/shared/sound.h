@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 #include <mmdeviceapi.h>
+#include <endpointvolume.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -117,7 +118,7 @@ inline std::vector<Device> devices(bool input) {
 }
 inline bool radio_like(const Str& n) {   // the sound device of a radio or an interface, as far as its name tells
     Str l = u::lower(n);
-    return u::contains(l, "usb audio codec") || u::contains(l, "usb audio device") || u::contains(l, "digirig") || u::contains(l, "signalink");
+    return u::contains(l, "usb audio codec") || u::contains(l, "usb audio device") || u::contains(l, "digirig") || u::contains(l, "signalink") || u::contains(l, "usb_audio_codec");
 }
 struct SoundError : std::runtime_error { using std::runtime_error::runtime_error; };
 inline WAVEFORMATEX format(int rate) {
@@ -257,6 +258,41 @@ private:
 };
 
 
+struct AudioMeter : IUnknown {   // IAudioMeterInformation, which MinGW does not describe
+    virtual HRESULT STDMETHODCALLTYPE GetPeakValue(float*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetMeteringChannelCount(UINT*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetChannelsPeakValues(UINT32, float*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE QueryHardwareSupport(DWORD*) = 0;
+};
+class Output {   // OpenRTTY: what Windows does with an output: its volume, and the sound that really arrives there
+public:
+    explicit Output(const Str& id) {
+        IMMDeviceEnumerator* e = nullptr;
+        IMMDevice* d = nullptr;
+        if (!test_dir().empty() || FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&e))) return;
+        if (SUCCEEDED(e->GetDevice(u::W(id).c_str(), &d))) {
+            d->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, (void**)&v_);
+            static const GUID METER = {0xC02216F6, 0x8C67, 0x4B5B, {0x9D, 0x00, 0xD0, 0x08, 0xE7, 0x3E, 0x00, 0x64}};
+            d->Activate(METER, CLSCTX_ALL, nullptr, (void**)&m_);
+            d->Release();
+        }
+        e->Release();
+    }
+    ~Output() { if (v_) v_->Release(); if (m_) m_->Release(); }
+    Output(const Output&) = delete;
+    Output& operator=(const Output&) = delete;
+    int volume() const {                           // percent, 0 also when it is muted; -1: not known
+        float f = 0;
+        BOOL off = FALSE;
+        if (!v_ || FAILED(v_->GetMasterVolumeLevelScalar(&f))) return -1;
+        return SUCCEEDED(v_->GetMute(&off)) && off ? 0 : (int)std::lround(f * 100);
+    }
+    double peak() const { float f = 0; return m_ && SUCCEEDED(m_->GetPeakValue(&f)) ? f : -1; }   // 0 to 1; -1: not known
+private:
+    IAudioEndpointVolume* v_ = nullptr;
+    AudioMeter* m_ = nullptr;
+};
+
 class Stream {   // sound that is made while it plays, with as little delay as goes
 public:
     Stream(const Device& d, int rate, int ms = 20, int buffers = 24) : rate_(rate), size_(rate * ms / 1000), test_(test_dir()), hdr_(buffers), buf_(buffers) {
@@ -282,7 +318,8 @@ public:
     void put(const int16_t* p, size_t n) { wait_.insert(wait_.end(), p, p + n); pump(); }
     void flush() { while (!wait_.empty() && wait_.size() % size_) wait_.push_back(0); pump(); }   // also the last, shorter piece
     double queued() {                              // seconds of sound that are still to be heard
-        if (!test_.empty()) { pump(); return std::max(0.0, end_ - u::mono_seconds()); }
+        pump();                                    // OpenRTTY: also what found no room before, or it would wait for ever
+        if (!test_.empty()) return std::max(0.0, end_ - u::mono_seconds());
         size_t n = wait_.size();
         for (auto& h : hdr_) if (!(h.dwFlags & WHDR_DONE)) n += size_;
         return (double)n / rate_;

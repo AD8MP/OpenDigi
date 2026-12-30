@@ -113,6 +113,8 @@ size_t Engine::waiting() { std::lock_guard<std::mutex> g(mx_); return queue_.siz
 Str Engine::take_sent() { std::lock_guard<std::mutex> g(mx_); return std::exchange(sent_, {}); }
 Str Engine::send_problem() { std::lock_guard<std::mutex> g(mx_); return std::exchange(tx_problem_, {}); }
 
+Str Engine::send_note() { std::lock_guard<std::mutex> g(mx_); return std::exchange(note_, {}); }
+
 namespace {
 // FSK: the line is set bit by bit at the right moments. Windows wakes a thread up to a millisecond late, so the last part is waited out
 class Keyer {
@@ -202,9 +204,15 @@ void Engine::talk(Settings s, Str id, Tones t) {
             if (!quit_) k.idle(0.05);
         } else {
             const int RATE = 48000;
-            snd::Stream out(device(false, id), RATE, 20, 24);
+            const snd::Device dev = device(false, id);
+            snd::Stream out(dev, RATE, 20, 24);
+            const snd::Output arrives(id);
+            double loudest = -1, look = 0;
+            auto note = [&](const Str& n, bool bad) { std::lock_guard<std::mutex> g(mx_); note_ = n; note_bad_ = bad; };
+            note("Sending the sound to " + dev.name + ".", false);
+            radio_.sound_begins(dev.name);
             keyed = true;
-            radio_.ptt(true);
+            radio_.ptt(true, true);
             const double t0 = u::mono_seconds();
             while (!quit_ && u::mono_seconds() - t0 < delay) Sleep(5);
             rtty::Modulator mod(RATE, m, t.mark, t.space);
@@ -218,8 +226,20 @@ void Engine::talk(Settings s, Str id, Tones t) {
             };
             mod.start(f, 0.06);
             for (int i = 0; i < lead; i++) mod.code(rtty::LTRS, f);
+            // after a second of sound: does it arrive?
+            auto check = [&]() {
+                if (look < 0) return;
+                loudest = std::max(loudest, arrives.peak());
+                if (look == 0) look = u::mono_seconds() + 1.2;
+                if (u::mono_seconds() < look) return;
+                look = -1;
+                const int v = arrives.volume();
+                if (v == 0) note("No sound: " + dev.name + " is muted or at volume 0 in Windows. Open Settings > Sound here and press Windows volume.", true);
+                else if (loudest == 0) note("No sound arrives at " + dev.name + ". Is OpenRTTY muted in the volume mixer of Windows?", true);
+                else if (v > 0 && v < 10) note(dev.name + u::fmt(" is at volume %d of 100 in Windows. Your signal may be weak.", v), true);
+            };
             while (!quit_ && !over()) {
-                while (f.empty() && out.queued() > 0.22 && !quit_) Sleep(4);
+                while (f.empty() && out.queued() > 0.22 && !quit_) { check(); Sleep(4); }
                 if (carrier_) { mod.idle(f, 0.05); play(); continue; }
                 char c;
                 const int x = next(c);
@@ -244,11 +264,48 @@ void Engine::talk(Settings s, Str id, Tones t) {
     } catch (std::exception& e) { problem(e.what()); }
     // whatever happened: off the air
     for (int i = 0; keyed && i < 10; i++) {
-        try { radio_.ptt(false); keyed = false; }
+        try { radio_.ptt(false, !fsk); keyed = false; }
         catch (std::exception& e) { if (i == 9) problem(Str("The radio could not be put back to receive: ") + e.what() + ". STOP IT AT THE RADIO."); Sleep(150); }
+    }
+    for (int i = 0; i < 10; i++) {                            // and in the mode it was in
+        try { radio_.sound_ends(); break; }
+        catch (std::exception& e) { if (i == 9) problem(Str("The radio could not be put back in its mode: ") + e.what() + "."); Sleep(150); }
     }
     radio_.hold(false);
     carrier_ = false;
     { std::lock_guard<std::mutex> g(mx_); queue_.clear(); }
     sending_ = false;
+}
+
+Str Engine::try_output(const Settings& s, const Str& id, Tones t) {
+    Com com;
+    const int RATE = 48000;
+    const snd::Device dev = device(false, id);
+    const snd::Output arrives(id);
+    double loudest = -1;
+    {
+        snd::Stream out(dev, RATE, 20, 24);
+        const rtty::Settings m = modem_settings(s);
+        rtty::Modulator mod(RATE, m, t.mark, t.space);
+        rtty::Encoder enc;
+        std::vector<float> f;
+        const float gain = (float)(32000 * std::clamp(u::to_double(u::get(s, "level")).value_or(50), 1.0, 100.0) / 100);
+        mod.start(f, 0.06);
+        for (char c : Str("RYRYRYRYRYRYRYRY")) for (uint8_t x : enc.put(c, m)) mod.code(x, f);
+        mod.finish(f);
+        std::vector<int16_t> p(f.size());
+        for (size_t i = 0; i < f.size(); i++) p[i] = (int16_t)(f[i] * gain);
+        out.put(p.data(), p.size());
+        out.flush();
+        const double end = u::mono_seconds() + 8;
+        while (out.queued() > 0) {
+            loudest = std::max(loudest, arrives.peak());
+            if (u::mono_seconds() > end) throw snd::SoundError(dev.name + " does not play: the sound does not move");
+            Sleep(5);
+        }
+    }
+    const int v = arrives.volume();
+    if (v == 0) return "Played, but it is muted or at volume 0 in Windows. Press Windows volume.";
+    if (loudest == 0) return "Played, but no sound arrives. Is OpenRTTY muted in the volume mixer?";
+    return "Played" + (v > 0 ? u::fmt(". Its volume in Windows is %d of 100", v) : Str()) + (loudest > 0 ? u::fmt(", loudest %.0f%%.", loudest * 100) : Str("."));
 }

@@ -121,7 +121,7 @@ bool Radio::line(const Str& port, bool rts, bool on) {
     return r && r->line(rts, on);
 }
 bool Radio::key(bool space) { return line(fsk_port_, fsk_rts_, space != fsk_invert_); }
-void Radio::ptt(bool on) {
+void Radio::ptt(bool on, bool sound) {
     if (ptt_ == "none") return;
     if (ptt_ == "rts" || ptt_ == "dtr") {
         if (!line(ptt_port_, ptt_ == "rts", on)) throw CatError("The " + u::upper(ptt_) + " line could not be set" + (ptt_port_.empty() ? Str() : " on " + ptt_port_) + ". Look at Settings > Keying");
@@ -131,5 +131,57 @@ void Radio::ptt(bool on) {
     std::shared_ptr<RigCommands> c;
     { std::lock_guard<std::mutex> g(mx_); c = cmds_; }
     if (!r || !c) throw CatError("The radio is not connected");
-    c->ptt(*r, on);
+    if (sound) c->send_sound(*r, on);
+    else c->ptt(*r, on);
+}
+static bool from_usb(const Str& in) { return u::contains(in, "USB") || u::contains(in, "M/U") || u::contains(in, "MUA"); }
+void Radio::sound_begins(const Str& out) {
+    auto r = rig();
+    std::shared_ptr<RigCommands> c;
+    { std::lock_guard<std::mutex> g(mx_); c = cmds_; }
+    if (!r || !c) return;                                    // no radio control: the user sees to it
+    const auto [mode, filter] = c->get_mode(*r);
+    const bool turn = c->needs_data(mode), data = turn || u::ends(mode, "-D");
+    const Str in = c->sound_input(*r, data);
+    // another input is right when an interface at the radio's ACC socket is used, but never for the radio's own USB sound
+    if (!in.empty() && !from_usb(in) && (in == "MIC" || in == "LAN" || in == "WLAN" || u::contains(u::lower(out), "usb audio codec")))
+        throw CatError("Not sent: the radio takes its sound from " + in + (data ? ", not from USB. Choose Radio > Set the radio to take data sound from USB" : ". Press Radio to RTTY"));
+    if (!turn) return;
+    { std::lock_guard<std::mutex> g(mx_); back_ = mode; back_filter_ = filter; }
+    c->computer_sound(*r, mode, filter, true);
+}
+void Radio::sound_ends() {
+    Str mode;
+    int filter;
+    std::shared_ptr<RigCommands> c;
+    { std::lock_guard<std::mutex> g(mx_); mode = back_; filter = back_filter_; c = cmds_; }
+    if (mode.empty()) return;
+    auto r = rig();
+    if (!r || !c) throw CatError("The radio is not connected");
+    c->computer_sound(*r, mode, filter, false);
+    std::lock_guard<std::mutex> g(mx_);
+    back_.clear();
+}
+void Radio::sound_from_usb(std::function<void(const Str&, bool)> done) {
+    std::shared_ptr<RigCommands> c;
+    { std::lock_guard<std::mutex> g(mx_); c = cmds_; }
+    if (!c) { done("The radio is not connected.", true); return; }
+    queue([c, done](Rig& r) {
+        const Str name = c->sound_item(true);
+        const RigItem* it = nullptr;
+        for (auto& i : c->items) if (!name.empty() && i.name == name) it = &i;
+        if (!it) { done("OpenRTTY does not know that menu item of this radio. Set it at the radio: data sound (DATA MOD) from USB.", true); return; }
+        try {
+            const auto was = c->read(r, *it);
+            for (auto& [n, t] : it->choices) if (t == "USB") {
+                RigValue v;
+                v.n = n;
+                v.text = t;
+                c->write(r, *it, v, was);
+                done("The radio now takes its sound from USB in data mode.", false);
+                return;
+            }
+            done("This radio has no USB choice for \"" + name + "\".", true);
+        } catch (std::exception& e) { done(Str("The radio did not take it: ") + e.what(), true); }
+    });
 }
