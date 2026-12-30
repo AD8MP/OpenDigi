@@ -327,7 +327,7 @@ void App::use_word(const Str& w) {   // a click on a word puts it in the box whe
 // ---------------------------------------------------------------- the dials
 void App::show_dials() {
     const bool fsk = store.get("method") == "fsk";           // the radio makes the tones itself
-    if (!out_save_) out_dial_.show(store.num("level"), !fsk);
+    out_dial_.show(store.num("level"), !fsk);
     set_text(out_lbl_, "Output\n" + (fsk ? Str("FSK") : std::to_string(out_dial_.value()) + " %"));
     const double at = u::mono_seconds();
     int v = in_level_ ? in_level_->volume() : -1;
@@ -347,17 +347,30 @@ void App::show_dials() {
 void App::output_turned(int v, bool done) {
     engine.send_level(v);                                    // at once, also on the air
     set_text(out_lbl_, "Output\n" + std::to_string(v) + " %");
-    if (out_save_) kill_timer(out_save_);
-    out_save_ = after(done ? 400 : 1500, [this]() {           // once the turning stops
-        out_save_ = 0;
-        try { store.set("level", std::to_string(std::max(1, out_dial_.value()))); } catch (std::exception& e) { error(this, e.what()); }
+    if (done) keep_dials({{"level", std::to_string(std::max(1, v))}});
+}
+void App::keep_dials(const Settings& v) {
+    store.put(v);
+    dial_fails_ = 0;
+    save_dials(1000);
+}
+void App::save_dials(int ms) {
+    if (dial_save_) kill_timer(dial_save_);
+    dial_save_ = after(ms, [this]() {
+        dial_save_ = 0;
+        if (out_dial_.held() || in_dial_.held() || sq_dial_.held()) { save_dials(1000); return; }
+        try { store.save(0); }
+        catch (std::exception& e) {                          // the dials work all the same: tried again after 1, 2, 4, 8 and 16 s, and only then told
+            if (++dial_fails_ > 5) error(this, e.what());
+            else save_dials(500 << dial_fails_);
+        }
     });
 }
 void App::receive_options() { engine.options(store.on("afc"), 0.45 + 0.4 * sq_dial_.value() / 100.0); }
 void App::squelch_turned(bool done) {
     receive_options();
     set_text(sq_lbl_, "Squelch\n" + std::to_string(sq_dial_.value()) + " %");
-    if (done) try { store.set("squelch", std::to_string(sq_dial_.value())); } catch (std::exception& e) { error(this, e.what()); }
+    if (done) keep_dials({{"squelch", std::to_string(sq_dial_.value())}});
 }
 void App::input_kept() {
     in_win_ = store.get("in_win").empty() ? -1 : store.num("in_win");
@@ -375,7 +388,7 @@ void App::input_set(int dial, int windows, bool keep) {
     in_set_ = dial;
     in_win_ = windows;
     engine.input_gain(dial * dial / 10000.0);                // squared, as the ear and the meter count in dB
-    if (keep) try { store.set({{"in_gain", std::to_string(dial)}, {"in_win", std::to_string(windows)}}); } catch (std::exception& e) { error(this, e.what()); }
+    if (keep) keep_dials({{"in_gain", std::to_string(dial)}, {"in_win", std::to_string(windows)}});
 }
 
 void App::slow_tick() {

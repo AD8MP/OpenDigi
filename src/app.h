@@ -56,6 +56,8 @@ private:
     void squelch_turned(bool done);
     void output_turned(int v, bool done);
     void input_turned(int v, bool done);
+    void keep_dials(const Settings& v);                      // saved once they stand still
+    void save_dials(int ms);
     void input_kept();
     void input_set(int dial, int windows, bool keep);
     void received(char c, bool own);
@@ -114,7 +116,7 @@ private:
     std::unique_ptr<snd::Output> in_level_;
     double in_tried_ = 0;
     int in_set_ = 100, in_win_ = -1;                         // the dial, and what Windows made of it
-    int out_save_ = 0;
+    int dial_save_ = 0, dial_fails_ = 0;                     // the timer that saves the dials
     PaintBox fall_, cross_box_, meter_;
     ui::ListView log_, prev_;
     HMENU menu_ = nullptr;

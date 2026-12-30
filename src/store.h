@@ -3,7 +3,7 @@
 #include "shared/util.h"
 
 #define APP_NAME "OpenRTTY"
-#define APP_VERSION "1.4.2"
+#define APP_VERSION "1.4.3"
 
 using Settings = std::map<Str, Str>;
 
@@ -15,6 +15,8 @@ public:
     int num(const Str& k) const;
     void set(const Settings& v);                 // and saves; throws when the file cannot be written
     void set(const Str& k, const Str& v) { set(Settings{{k, v}}); }
+    void put(const Settings& v);                 // not saved yet: save() does it, or the next set()
+    void save(int patience);                     // ms to try again while another program holds the file; throws as set() does
     Settings all() const;                        // with the defaults
 
     // A contact has the names of OpenLogBook's columns. Of OpenRTTY itself: _id, _to ("" the main log, or a contest log) and
@@ -26,6 +28,7 @@ public:
     Str problem;                                 // of loading
 private:
     Settings values_;
+    bool unsaved_ = false;
     long long next_id_ = 1;
 };
 Str adif(const std::vector<Row>& rows);          // a whole ADIF file

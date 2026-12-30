@@ -14,13 +14,25 @@ static const Settings& defaults() {
         {"contest", ""}, {"bank", "0"}, {"next_nr", "1"}, {"tx_pwr", "100"}};
     return d;
 }
+static const int PATIENCE = 1500;
 static Str settings_path() { return u::path_join(u::data_dir(), "settings.json"); }
 static Str contacts_path() { return u::path_join(u::data_dir(), "contacts.jsonl"); }
 
-// written beside the old file first, so that a power cut never leaves half a file
-static void write_safely(const Str& path, const Str& text) {
-    if (!u::write_file(path + ".new", text) || !MoveFileExW(u::W(path + ".new").c_str(), u::W(path).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("This file cannot be written:\n" + path + "\n\nIs OpenRTTY in a folder where you may write, and is the disk full?");
+// Written beside the old file first, so that a power cut never leaves half a file. Another program (a virus scanner, a backup) may
+// hold the file for a moment: then it is tried again, for `patience` ms.
+static void write_safely(const Str& path, const Str& text, int patience) {
+    DWORD why = 0;
+    for (int wait = 20;; wait = std::min(wait * 2, 200)) {
+        SetLastError(0);
+        if (u::write_file(path + ".new", text) && MoveFileExW(u::W(path + ".new").c_str(), u::W(path).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
+        why = GetLastError();
+        if (patience <= 0) break;
+        Sleep(wait);
+        patience -= wait;
+    }
+    wchar_t b[300] = L"";
+    FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, why, 0, b, 300, nullptr);
+    throw std::runtime_error("This file cannot be written:\n" + path + "\n\nWindows says: " + u::trim(u::N(b)) + " (" + std::to_string(why) + ")\n\nAnother program may hold the file, such as a virus scanner or a backup. Or is OpenRTTY in a folder where you may not write, or is the disk full?");
 }
 void Store::load() {
     Str t;
@@ -52,13 +64,16 @@ int Store::num(const Str& k) const {
     return (int)u::to_double(u::get(defaults(), k)).value_or(0);
 }
 Settings Store::all() const { return values_; }
-void Store::set(const Settings& v) {
-    bool changed = false;
-    for (auto& [k, x] : v) if (auto it = values_.find(k); it == values_.end() || it->second != x) { values_[k] = x; changed = true; }
-    if (!changed) return;
+void Store::put(const Settings& v) {
+    for (auto& [k, x] : v) if (auto it = values_.find(k); it == values_.end() || it->second != x) { values_[k] = x; unsaved_ = true; }
+}
+void Store::set(const Settings& v) { put(v); save(PATIENCE); }
+void Store::save(int patience) {
+    if (!unsaved_) return;
     Json j = Json::object();
     for (auto& [k, x] : values_) j[k] = x;
-    write_safely(settings_path(), j.dump());
+    write_safely(settings_path(), j.dump(), patience);
+    unsaved_ = false;
 }
 Row& Store::add(Row q) {
     q["_id"] = std::to_string(next_id_++);
@@ -77,7 +92,7 @@ void Store::save_contacts() {
         for (auto& [k, v] : q) if (!v.empty()) j[k] = v;
         t += j.dump() + "\n";
     }
-    write_safely(contacts_path(), t);
+    write_safely(contacts_path(), t, PATIENCE);
 }
 
 static size_t letters(const Str& s) { size_t n = 0; for (unsigned char c : s) n += (c & 0xC0) != 0x80; return n; }
