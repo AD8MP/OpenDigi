@@ -1,6 +1,8 @@
 # built files
 /openrtty.exe
 /build/
+/installer/build/
+/OpenRTTY-Setup-*.zip
 # your own contacts and settings: never commit these
 /data/
 *.adi

@@ -5,7 +5,7 @@ A free program for Windows to receive and send radioteletype (RTTY) on the ham b
 ![OpenRTTY](docs/openrtty.png)
 
 ## Start
-1. Put `openrtty.exe` in a folder of your own, not `Program Files`, and run it. Nothing has to be installed.
+1. Download `OpenRTTY-Setup-….zip` from [Releases](https://github.com/AD8MP/OpenRTTY/releases/latest), unpack it and run the setup program. It installs for you only, without an administrator password. It is not signed, so Windows may show "Windows protected your PC": choose **More info > Run anyway**.
 2. **Settings > Station**: your callsign, name, state and grid.
 3. **Settings > Sound**: the sound input and output of your radio, often *USB Audio CODEC*.
 4. **Settings > Radio**: your radio and its COM port, then **Test connection**.
@@ -39,7 +39,7 @@ External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While 
 Settings and contacts are in the folder `data` beside `openrtty.exe`: `settings.json` and `contacts.jsonl`. Without OpenLogBook the downloaded `callbook.db` is there too. Copy that folder to make a backup. It is never put in the source repository.
 
 ## Build
-Windows: install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`) and run `build.bat`. Linux: `apt install mingw-w64`, then `./build.sh`.
+Windows: install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`) and run `build.bat`. Linux: `apt install mingw-w64 zip`, then `./build.sh`. `installer/build.bat` or `installer/build.sh` then makes the setup program and its zip.
 
 Test of the modem, on any computer with g++:
 
