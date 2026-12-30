@@ -63,7 +63,7 @@ public:
     int reader() const { return used_; }                   // which of the readers prints now, for the tests
     bool afc = true;
     double squelch = 0.60;
-    // the tuning cross: the filtered mark and space signals, newest last
+    // the tuning cross: the real waves behind a mark filter and a space filter, newest last, 1 is the usual height
     struct Cross { float mark, space; };
     std::deque<Cross> cross;
 private:
@@ -109,7 +109,8 @@ private:
     double quality_ = 0.45;
     std::deque<Heard> held_;                               // decoded while the squelch was still closed
     std::vector<Heard> out_;
-    double cross_phase_ = 0;
+    C wm_, ws_;                                            // the cross: its two filters, and the height of what they give
+    double wave_ = 0;
 };
 
 // ---------------------------------------------------------------- the picture of the band, and finding a signal in it

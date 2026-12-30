@@ -260,7 +260,7 @@ void App::tick() {
         if (message_ && typing_) {                           // it was broken off
             const Str t = text(txbox_);
             clear_typed();
-            if (!p.empty()) { put_message(t); unsent_ = text(txbox_); }
+            if (!p.empty()) { put_message("\n" + t); unsent_ = text(txbox_); }
         }
         typing_ = ending_ = tuning_ = message_ = false;
         set_text(tx_btn_, "Transmit (Ctrl+T)");
@@ -292,10 +292,11 @@ void App::received(char c, bool own) {
     const bool part = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/';
     if (!part && !own) word_done();
     if (c == '\n') {
-        if (lines_ < 2 && GetWindowTextLengthW(rx_)) { add_text("\r\n", col); lines_++; }   // no more than one empty line
+        if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", col); lines_ = 1; }   // no empty lines: most messages begin and end with a new line
         word_.clear();
         return;
     }
+    if (c == ' ' && (lines_ || !GetWindowTextLengthW(rx_))) return;   // a line of spaces would look empty
     lines_ = 0;
     add_text(Str(1, c), col);
     if (part && !own) word_ += c;
@@ -524,10 +525,19 @@ void App::transmit(const Str& text, bool stay) {
     slow_tick();
 }
 void App::stop_sending() { again_ = false; if (!message_) typing_ = ending_ = false; engine.stop_send(); }
-void App::clear_typed() { set_text(txbox_, ""); typed_ = 0; unsent_.clear(); }
-void App::put_message(const Str& t) {   // at the end of the typing box, in the color of text that is still to be sent
+void App::clear_typed() { set_text(txbox_, ""); typed_ = 0; lead_ = false; unsent_.clear(); }
+void App::put_message(const Str& t0) {   // at the end of the typing box, in the color of text that is still to be sent
     if (!unsent_.empty() && !typing_ && text(txbox_) == unsent_) clear_typed();   // instead of the one that could not be sent
     unsent_.clear();
+    // Most messages begin and end with a new line. In the box that would leave empty lines, so the first one is not shown: it goes out when
+    // the transmission begins, or the message before has it already
+    Str t = t0;
+    const Str is = text(txbox_);
+    if (!t.empty() && t[0] == '\n') {
+        t.erase(0, t.find_first_not_of('\n'));
+        if (is.empty() && !typing_) lead_ = true;
+        else if (is.empty() || (is.back() != '\n' && is.back() != '\r')) t = "\n" + t;
+    }
     SendMessageW(txbox_, WM_SETREDRAW, FALSE, 0);
     CHARRANGE end{-1, -1};
     SendMessageW(txbox_, EM_EXSETSEL, 0, (LPARAM)&end);
@@ -543,8 +553,9 @@ void App::put_message(const Str& t) {   // at the end of the typing box, in the 
 }
 void App::send_message() {
     if (engine.sending()) { if (!typing_) again_ = true; return; }   // it goes out with the rest, or as soon as the last one is off the air
-    transmit("", true);
+    transmit(lead_ ? "\n" : "", true);
     if (!engine.sending()) return;
+    lead_ = false;
     typing_ = ending_ = message_ = true;
     set_text(tx_btn_, "Finishing...");
 }
@@ -553,8 +564,9 @@ void App::toggle_transmit() {
     if (typing_ && !ending_) { ending_ = true; set_text(tx_btn_, "Finishing..."); return; }   // what is typed still goes out
     if (ending_) { ending_ = message_ = false; set_text(tx_btn_, "Receive (Ctrl+T)"); return; }
     if (engine.sending()) { status("A message is being sent. Esc stops it.", true); return; }
-    transmit("", true);
+    transmit(lead_ ? "\n" : "", true);
     if (!engine.sending()) return;
+    lead_ = false;
     typing_ = true;
     message_ = false;
     set_text(tx_btn_, "Receive (Ctrl+T)");

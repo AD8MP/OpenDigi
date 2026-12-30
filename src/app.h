@@ -136,6 +136,7 @@ private:
     bool number_sent_ = false, typing_ = false;                        // Transmit is on: what is typed goes out
     bool message_ = false, again_ = false;       // a message of a key goes out; send what came after it
     Str unsent_;                                 // a message that could not be sent is still in the box
+    bool lead_ = false;                          // a new line goes out before the typing box
     size_t typed_ = 0;                           // letters of the typing box that went out
     int lines_ = 0;                              // line ends since the last letter
     Str word_;                                   // the word that is coming in

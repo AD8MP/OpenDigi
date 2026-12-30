@@ -116,6 +116,16 @@ int main() {
         const double e = wrong(v);
         check(e < 1, "another station " + std::to_string((int)off) + " Hz away and 10 dB stronger: " + std::to_string(e) + "% wrong");
     }
+    {   // the tuning cross: a tone alone is a line along its own axis, a thin oval because a little comes through the other filter
+        std::vector<float> v;
+        for (int i = 0; i < Decoder::RATE; i++) v.push_back((float)(0.3 * std::sin(2 * M_PI * M / Decoder::RATE * i)));
+        Decoder d(s, M, S);
+        d.afc = false;
+        d.feed(v.data(), v.size());
+        float a = 0, b = 0;
+        for (auto& c : d.cross) { a = std::max(a, std::fabs(c.mark)); b = std::max(b, std::fabs(c.space)); }
+        check(a > 0.95 && a < 1.05 && b > 0.1 && b < 0.3, "the cross shows the real tones: mark " + std::to_string(a) + ", through the space filter " + std::to_string(b));
+    }
     {   // crashes of 10 ms, 20 times as strong as the signal, about three a second
         auto v = sound(text, s, M, S);
         noise(v, 5, 3);

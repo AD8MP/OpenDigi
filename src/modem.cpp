@@ -119,6 +119,14 @@ void Decoder::feed(const float* p, size_t n) {
         loud_ = std::max(1e-9, loud_ + (std::fabs(x) - loud_) / (0.05 * RATE));
         const C sm = std::polar(1.0, -2 * PI * (mark_ + drift_) / RATE), ss = std::polar(1.0, -2 * PI * (space_ + drift_) / RATE);
         pm_ *= sm; ps_ *= ss;
+        // The tuning cross, as on an oscilloscope behind the filters of an old converter: a tuned circuit, 70 Hz wide, for each tone. It is
+        // wide enough that a little of each tone comes through the other one's filter, which makes the ovals
+        const double pull = 2 * PI * 35 / RATE;
+        wm_ += (pm_ * x - wm_) * pull; ws_ += (ps_ * x - ws_) * pull;
+        const double high = std::max(std::abs(wm_), std::abs(ws_));
+        wave_ = std::max({1e-9, high, wave_ * (1 - 1 / (0.3 * RATE))});
+        cross.push_back({(float)((wm_ * std::conj(pm_)).real() / wave_), (float)((ws_ * std::conj(ps_)).real() / wave_)});
+        if (cross.size() > 600) cross.pop_front();             // the last 50 ms: two bits
         dm_.push_back(pm_ * x); dm_.pop_front();
         ds_.push_back(ps_ * x); ds_.pop_front();
         if (++thin_ < THIN) continue;
@@ -157,12 +165,6 @@ void Decoder::sample(C m, C s) {
     readers_[MARK_ONLY].line.push_back({(float)om, (float)std::fabs(om)});
     readers_[SPACE_ONLY].line.push_back({(float)os, (float)std::fabs(os)});
     tones_.push_back({m, s});
-
-    // the cross: the envelopes on two tones, as on an oscilloscope behind mark and space filters
-    const double top = std::max(1e-9, std::max(tm_.top, ts_.top));
-    cross_phase_ += 0.9;
-    cross.push_back({(float)(am / top * std::sin(cross_phase_)), (float)(as / top * std::sin(cross_phase_))});
-    while (cross.size() > 300) cross.pop_front();
 
     for (int w = 0; w < WAYS; w++) read(w);
     print();
