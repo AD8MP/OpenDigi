@@ -1,6 +1,8 @@
 #include "psk.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 
 namespace psk {
 static const double PI = 3.14159265358979323846;
@@ -89,8 +91,10 @@ void Decoder::tune(double middle) {
     good_ = turns_ = 0;
     quality_ = 0.3;
     open_ = false;
-    bits_ = 0;
-    count_ = 0;
+    ways_.clear();
+    now_ = 0;
+    noise_ = power_ = 0;
+    good_at_ = 0;
     points.clear();
 }
 void Decoder::feed(const float* p, size_t n) {
@@ -148,11 +152,65 @@ void Decoder::symbol(C z) {
     if (afc && size > tiny && std::abs(spin_) > 0.45) drift_ = std::clamp(drift_ + std::arg(spin_) / 2 / (2 * PI) * BAUD * 0.04, -40.0, 40.0);
     const bool was = open_;
     open_ = quality_ > squelch - (was ? 0.05 : 0) && turns_ > 0.03;   // a plain carrier is no PSK31
-    if (same) { bits_ = bits_ << 1 | 1; count_ = 0; if (bits_ > 0xffff) bits_ = 0xffff; return; }
-    if (++count_ == 1) { bits_ = std::min(bits_ << 1, 0xffffu); return; }
-    const int c = varicode_char(bits_ >> 1);                 // two zeros: the character is complete
-    if (bits_ >> 1 && c >= 0 && open_) { rtty::Heard h; h.c = (char)c; h.code = (uint8_t)c; h.quality = (float)quality_; out_.push_back(h); }
-    bits_ = 0;
+    if (open_) good_at_ = now_ + 1;
+    read(z);
+}
+// Which letters were sent? In a fade one symbol alone tells nothing: the phase then runs through half a circle without a reversal. So the
+// possible texts are followed side by side. Each has its own idea of how strong the signal is, in which phase, and where both are going, and
+// pays for what does not fit. Only one way is kept for each beginning of a letter, the cheapest. Half a second later they agree on what was sent.
+void Decoder::read(C z) {
+    constexpr double GAIN = 0.5, SPEED = 0.2, DAMP = 0.8;    // how fast the ideas follow. Tried out with fading of 0.25 to 1.2 Hz
+    constexpr double NO_CODE = 6, RARE = 3;                  // what a letter that does not exist costs, and one that hardly anybody types
+    now_++;
+    power_ += (std::norm(z) - power_) / std::min(60.0, now_ + 1.0);
+    if (ways_.empty()) { ways_.push_back({}); ways_[0].h = z; ways_[0].bits = 0x7ff; noise_ = std::norm(z) * 0.1; return; }   // in the middle of something
+    const double var = std::max(noise_, power_ * 0.02) + 1e-18;
+    std::vector<Way> next;
+    for (auto& w : ways_) for (int one = 0; one < 2; one++) {
+        const C there = one ? w.h + w.v : -(w.h + w.v), miss = z - there;
+        unsigned bits = w.bits;
+        int zeros = w.zeros;
+        double cost = w.cost + std::norm(miss) / var;
+        int c = -1;
+        bool end = false;
+        if (one) {
+            if (zeros == 1 && bits) bits <<= 1;
+            bits = std::min(bits << 1 | 1, 0x7ffu);          // longer than any letter: a steady tone
+            zeros = 0;
+        } else if (++zeros >= 2) {                           // two zeros: the letter is complete
+            if (bits) { end = true; c = varicode_char(bits); }
+            bits = 0;
+            zeros = 2;
+        }
+        if (end) cost += c < 0 ? NO_CODE : (c < 32 && c != '\n' && c != '\r' && c != '\b') || (c >= 32 && std::strchr("|`{}~^[]\\_<>#$%;*", c)) ? RARE : 0;
+        Way* same = nullptr;
+        for (auto& x : next) if (x.bits == bits && x.zeros == zeros) { same = &x; break; }
+        if (same && same->cost <= cost) continue;
+        if (!same) { next.push_back({}); same = &next.back(); }
+        *same = {there + miss * GAIN, (one ? w.v : -w.v) * DAMP + miss * SPEED, bits, zeros, cost, w.text};
+        if (end && c >= 0) same->text.push_back({now_, (char)c});
+    }
+    std::sort(next.begin(), next.end(), [](const Way& a, const Way& b) { return a.cost < b.cost; });
+    const double best = next[0].cost;
+    while (next.size() > 40 || next.back().cost > best + 25) next.pop_back();
+    for (auto& w : next) w.cost -= best;
+    noise_ += (std::min(best, 6.0) * var - noise_) / 40;
+    ways_.swap(next);
+    print();
+}
+void Decoder::print() {
+    while (!ways_[0].text.empty() && now_ - ways_[0].text[0].at >= WAIT) {
+        const Letter l = ways_[0].text[0];
+        std::vector<Way> keep;                               // the others do not count any more
+        for (auto& w : ways_) if (!w.text.empty() && w.text[0].c == l.c && std::labs(w.text[0].at - l.at) <= 1) { w.text.erase(w.text.begin()); keep.push_back(std::move(w)); }
+        ways_ = std::move(keep);
+        if (good_at_ < l.at) continue;                       // the squelch: no good signal, neither then nor in the half second since. So a short fade does not cut letters off
+        rtty::Heard h;
+        h.c = l.c;
+        h.code = (uint8_t)l.c;
+        h.quality = (float)quality_;
+        out_.push_back(h);
+    }
 }
 
 // ---------------------------------------------------------------- finding a signal
@@ -167,7 +225,7 @@ Found look_at(const std::vector<float>& sound, double hz) {
     if (z.size() < 200) return {};
     double all = 0, most = 0, off = 0;
     for (auto& v : z) { v *= v; all += std::abs(v); }
-    for (double f = -26; f <= 26; f += 0.2) {
+    for (double f = -34; f <= 34; f += 0.2) {                // an idle station has two humps, each half a symbol rate beside its middle
         const auto s = std::polar(1.0, -2 * PI * f * thin / Decoder::RATE);
         std::complex<double> t(1, 0), a;
         for (auto& v : z) { a += v * t; t *= s; }

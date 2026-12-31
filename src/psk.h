@@ -58,8 +58,15 @@ private:
     C ref_{0, 0}, was_{0, 0};                              // the phase that is expected; the last symbol
     C spin_{0, 0};                                         // how far off the frequency is
     double size_ = 0, good_ = 0, turns_ = 0, since_ = 0;
-    unsigned bits_ = 0;
-    int count_ = 0;
+    // Reading: many possible texts are followed side by side, and a letter is printed when the text around it has settled which one it is
+    struct Letter { long at; char c; };
+    struct Way { C h{0, 0}, v{0, 0}; unsigned bits = 0; int zeros = 0; double cost = 0; std::vector<Letter> text; };   // h: the signal, v: its change
+    static constexpr long WAIT = 16;                       // symbols until a letter is printed
+    std::vector<Way> ways_;
+    long now_ = 0, good_at_ = 0;
+    double noise_ = 0, power_ = 0;
+    void read(C z);
+    void print();
     bool open_ = false;
     double quality_ = 0.3;
     std::vector<rtty::Heard> out_;

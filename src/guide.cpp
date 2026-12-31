@@ -87,7 +87,10 @@ Str picture_rtf(const Str& name, int room) {
     st->Release();
     if (!src || src->GetLastStatus() != Ok) return "";
     const int sw = (int)src->GetWidth(), sh = (int)src->GetHeight();
-    const int w = std::max(100, std::min(room, S(sw))), h = std::max(1, MulDiv(sh, w, sw));
+    // a picture says how many dots an inch it was taken with (tests/guide_pictures.cpp)
+    const double inch = src->GetHorizontalResolution();
+    const int full = MulDiv(sw, S(96), inch > 90 && inch < 400 ? (int)std::lround(inch) : 96);
+    const int w = std::max(100, std::min(room, full)), h = std::max(1, MulDiv(sh, w, sw));
     Bitmap pic(w, h, PixelFormat32bppRGB);
     {
         Graphics g(&pic);

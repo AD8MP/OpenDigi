@@ -91,8 +91,8 @@ inline std::map<Str, Str> endpoint_names() {   // the whole names: the older int
 inline std::vector<Device> devices(bool input) {
     std::vector<Device> out;
     if (!test_dir().empty()) {
-        if (input) { out.push_back({"test-mic", "Test microphone", 0}); out.push_back({"test-radio-in", "Test USB Audio CODEC", 1}); }
-        else { out.push_back({"test-radio", "Test USB Audio CODEC", 0}); out.push_back({"test-speakers", "Test speakers", 1}); }
+        if (input) { out.push_back({"test-mic", "Microphone (Realtek(R) Audio)", 0}); out.push_back({"test-radio-in", "Microphone (USB Audio CODEC)", 1}); }
+        else { out.push_back({"test-radio", "Speakers (USB Audio CODEC)", 0}); out.push_back({"test-speakers", "Speakers (Realtek(R) Audio)", 1}); }
         return out;
     }
     auto names = endpoint_names();
@@ -284,6 +284,7 @@ public:
     int volume() const {                           // percent, 0 also when it is muted; -1: not known
         float f = 0;
         BOOL off = FALSE;
+        if (!test_dir().empty()) return 100;
         if (!v_ || FAILED(v_->GetMasterVolumeLevelScalar(&f))) return -1;
         return SUCCEEDED(v_->GetMute(&off)) && off ? 0 : (int)std::lround(f * 100);
     }

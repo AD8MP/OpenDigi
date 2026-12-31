@@ -389,6 +389,7 @@ void App::play_file(const Str& path) {
         played_heard_ = played_look_ = u::mono_seconds();
         hold_until_ = 0;
         fresh_ = true;
+        drop_until_ = u::mono_seconds() + 0.3;               // the last letters of the radio
         tune_sound(middle_);                                 // the recording may be of the other sideband
         received('\n', false);
         add_text("--- " + u::basename(path) + " ---\r\n", ink(RGB(0x70, 0x70, 0x70)));
