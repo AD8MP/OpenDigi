@@ -7,7 +7,7 @@ static const Settings& defaults() {
     static const Settings d = {
         {"color_scheme", "Standard"}, {"night", "0"}, {"rig_type", "none"}, {"rig_host", "127.0.0.1"}, {"cat_model", "Icom IC-7300MKII"}, {"cat_poll_ms", "500"},
         {"baud", "45.45"}, {"shift", "170"}, {"mark", "2125"}, {"stop", "1.5"}, {"ita2", "0"}, {"usos_rx", "1"}, {"usos_tx", "1"}, {"reverse", "0"},
-        {"afc", "1"}, {"squelch", "50"}, {"op_mode", "RTTY"}, {"auto_mode", "1"}, {"psk_level", ""}, {"psk_side", "USB"}, {"time_zone", "UTC"}, {"bank_psk", "3"},
+        {"afc", "1"}, {"squelch", "50"}, {"op_mode", "RTTY"}, {"auto_mode", "1"}, {"psk_level", ""}, {"psk_side", "USB"}, {"time_zone", "UTC"}, {"stamp", "YMDHMS"}, {"stamp_hz", "1"}, {"bank_psk", "3"},
         {"backup_dir", ""}, {"backup_startup", "1"}, {"backup_shutdown", "1"}, {"backup_adif", "1"}, {"backup_keep", "20"}, {"last_backup", ""},
         {"diddle", "1"}, {"tx_lock", "0"}, {"level", "50"}, {"method", "afsk"}, {"ptt", "cat"}, {"ptt_port", ""},
         {"fsk_port", ""}, {"fsk_line", "dtr"}, {"fsk_invert", "0"}, {"tx_delay", "80"}, {"tx_limit", "300"}, {"side_rule", "LSB"}, {"fkeys_send", "1"}, {"rig_power", ""}, {"power_was", ""}, {"in_gain", ""}, {"in_win", ""}, {"spk_vol", "0"}, {"spk_sq", "0"}, {"preset", "1"}, {"preset1", ""}, {"preset2", ""}, {"preset3", ""}, {"preset4", ""}, {"preset5", ""}, {"preset6", ""},

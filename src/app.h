@@ -84,7 +84,12 @@ private:
     void input_kept();
     void input_set(int dial, int windows, bool keep);
     void received(char c, bool own);
-    Str stamp() const;                                       // date and time of what is heard now
+    struct Stamp { const char *key, *name, *form; };         // how the date and the time stand before a message
+    static constexpr Stamp STAMPS[] = {{"HM", "HH:MM", "%H:%M"}, {"HMS", "HH:MM:SS", "%H:%M:%S"}, {"MDHM", "MM-DD HH:MM", "%m-%d %H:%M"},
+                                       {"YMDHM", "YYYY-MM-DD HH:MM", "%Y-%m-%d %H:%M"}, {"YMDHMS", "YYYY-MM-DD HH:MM:SS", "%Y-%m-%d %H:%M:%S"}};
+    Str stamp_text(int64_t t, char zone) const;              // t in UTC. Z: so; L: in the time of this computer; 0: a clock that is not known
+    void put_stamp();                                        // of what is heard now, with its offset frequency
+    void go_back(double hz);                                 // the cursor to such an offset
     double heard_at_ = -100;                                 // the last sign of a signal
     bool fresh_ = true;                                      // the next letter begins a message
     int letters_ = 0;                                        // in this line, after the stamp
@@ -100,7 +105,6 @@ private:
     bool side_own_ = false;                                  // chosen so: it stays until the mode changes
     HWND side_btn_ = nullptr;
     struct Moved { double at = -100; Str mode; double mhz = 0; } moved_;   // what the radio was told last, until it says so itself
-    Str shown_time(int64_t t) const;                         // in UTC or in the time of this computer, as the button says
     void change_zone();
     HWND zone_btn_ = nullptr;
     Str scope_mode_;                                         // the radio's mode, in the corner of the scope

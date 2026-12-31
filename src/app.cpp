@@ -259,13 +259,12 @@ void App::next_side() {
     set_text(side_btn_, to);
     status("The radio goes to " + to + ". It stays there until OpenRTTY changes between RTTY and PSK31, or you press Radio to " + Str(psk() ? "PSK31." : "RTTY."));
 }
-Str App::shown_time(int64_t t) const {
+static u::DT local_of(int64_t t) {
     const u::DT d = u::from_epoch(t);
-    if (store.get("time_zone") != "LOCAL") return u::strftime_dt(d, "%Y-%m-%d %H:%M:%S UTC");
     SYSTEMTIME a{}, b{};
     a.wYear = (WORD)d.year; a.wMonth = (WORD)d.mon; a.wDay = (WORD)d.day; a.wHour = (WORD)d.hour; a.wMinute = (WORD)d.min; a.wSecond = (WORD)d.sec;
-    if (!SystemTimeToTzSpecificLocalTime(nullptr, &a, &b)) b = a;
-    return u::fmt("%04d-%02d-%02d %02d:%02d:%02d local", b.wYear, b.wMonth, b.wDay, b.wHour, b.wMinute, b.wSecond);
+    if (!SystemTimeToTzSpecificLocalTime(nullptr, &a, &b)) return d;
+    return {b.wYear, b.wMonth, b.wDay, b.wHour, b.wMinute, b.wSecond};
 }
 void App::change_zone() {
     const bool local = store.get("time_zone") != "LOCAL";
@@ -626,12 +625,30 @@ void App::tick() {
         meter_.redraw();
     }
 }
-Str App::stamp() const {
-    if (!before_.on) return "[" + shown_time(u::to_epoch(u::utc_now())) + "] ";
+Str App::stamp_text(int64_t t, char zone) const {
+    const Stamp* s = &STAMPS[std::size(STAMPS) - 1];
+    for (auto& x : STAMPS) if (store.get("stamp") == x.key) s = &x;
+    return u::strftime_dt(zone == 'L' ? local_of(t) : u::from_epoch(t), s->form) + (zone ? Str(1, zone) : Str());
+}
+void App::put_stamp() {
+    const char zone = store.get("time_zone") == "LOCAL" ? 'L' : 'Z';
     const int s = (int)player_.seconds();                    // a recording: when it was on the air
-    if (!player_.made()) return u::fmt("[%d:%02d of the recording] ", s / 60, s % 60);
-    if (player_.made_utc()) return "[" + shown_time(player_.made() + s) + "] ";
-    return u::strftime_dt(u::from_epoch(player_.made() + s), "[%Y-%m-%d %H:%M:%S] ");   // the clock of the radio, whatever that was
+    const COLORREF gray = ink(RGB(0x70, 0x70, 0x70));
+    add_text("[" + (!before_.on ? stamp_text(u::to_epoch(u::utc_now()), zone) : !player_.made() ? u::fmt("%d:%02d of the recording", s / 60, s % 60) :
+                    stamp_text(player_.made() + s, player_.made_utc() ? zone : 0)), gray);   // without a letter: the clock of the radio, whatever that was
+    if (store.on("stamp_hz")) {
+        const Str hz = u::fmt("%.0f Hz", engine.heard_tones().mark);
+        add_text(" " + hz, gray);
+        color_last(hz.size(), ink(RGB(0x1f, 0x5f, 0xae)), false);   // to click
+    }
+    add_text("] ", gray);
+}
+void App::go_back(double hz) {                               // of the mark in RTTY, as it is shown above the text
+    if (!off_air()) { status("The radio is transmitting.", true); return; }
+    hold_until_ = std::max(hold_until_, u::mono_seconds() + 30);
+    before_.moved = false;
+    tune_sound(hz + (inverted() ? -half() : half()));
+    status(u::fmt("The cursor is back at %.0f Hz.", hz));
 }
 void App::received(char c, bool own) {
     if (c != '\n' && (c < ' ' || c == 127)) { if (c == '\b' && !lines_ && letters_ && psk() && !own) { rub_out(); letters_--; } return; }
@@ -649,7 +666,7 @@ void App::received(char c, bool own) {
         if (c == ' ') return;
         word_done();
         if (!lines_ && GetWindowTextLengthW(rx_)) add_text("\r\n", col);
-        add_text(stamp(), ink(RGB(0x70, 0x70, 0x70)));
+        put_stamp();
         fresh_ = false;
         letters_ = 0;
     }
@@ -704,15 +721,22 @@ void App::clicked_word(LPARAM at) {
     POINTL p{(short)LOWORD(at), (short)HIWORD(at)};
     const LONG i = (LONG)SendMessageW(rx_, EM_CHARFROMPOS, 0, (LPARAM)&p);
     if (i < 0) return;
-    const LONG from = std::max(0L, i - 30);
-    wchar_t b[80] = L"";
-    TEXTRANGEW r{{from, i + 30}, b};
+    const LONG from = std::max(0L, i - 40);
+    wchar_t b[100] = L"";
+    TEXTRANGEW r{{from, i + 40}, b};
     const LONG n = (LONG)SendMessageW(rx_, EM_GETTEXTRANGE, 0, (LPARAM)&r);
     auto part = [](wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'/'; };
     LONG a = i - from, z = a;
-    if (a >= n || !part(b[a])) return;
+    if (a >= n) return;
     for (LONG q = a; q >= 0 && b[q] != L']' && b[q] != L'\r'; q--)   // not the date and time
-        if (b[q] == L'[' && b[q + 1] >= L'0' && b[q + 1] <= L'9' && wcschr(b + q, L':')) return;
+        if (b[q] == L'[' && b[q + 1] >= L'0' && b[q + 1] <= L'9' && wcschr(b + q, L':')) {
+            const wchar_t *end = wcschr(b + q, L']'), *hz = wcsstr(b + q, L" Hz]");
+            if (!end || !hz || hz > end) return;
+            while (hz > b + q && hz[-1] >= L'0' && hz[-1] <= L'9') hz--;
+            if (b + a >= hz) go_back(wcstod(hz, nullptr));   // the offset
+            return;
+        }
+    if (!part(b[a])) return;
     while (a > 0 && part(b[a - 1])) a--;
     while (z < n && part(b[z])) z++;
     use_word(u::upper(u::N(std::wstring(b + a, b + z))));
@@ -904,7 +928,7 @@ void App::slow_tick() {
     show_record();
     if (!store.on("tx_lock")) tx_middle_ = t.middle();
     receive_options();
-    set_text(clock_, (store.get("time_zone") == "LOCAL" ? "Local " : "UTC ") + shown_time(u::to_epoch(u::utc_now())).substr(0, 19));
+    set_text(clock_, store.get("time_zone") == "LOCAL" ? u::strftime_dt(local_of(u::to_epoch(u::utc_now())), "Local %Y-%m-%d %H:%M:%S") : u::utc_str("UTC %Y-%m-%d %H:%M:%S"));
     const Contest& c = contest();
     set_text(sends_, c.key.empty() ? "" : c.title + "   you send: " + (c.rst ? "599 " : "") + exchange());
     if (number_sent_) set_text(fld_["stx"], u::fmt("%03d", store.num("next_nr")));

@@ -40,7 +40,7 @@ void App::build_menu() {
     line(m);
     item(m, 102, "Send waiting contacts to OpenLogBook", [this]() { flying_.clear(); hand_over_waiting(); });
     item(m, 103, "Open the data folder", []() { u::open_shell(u::data_dir()); });
-    item(m, 110, "Play back a recording...", [this]() { choose_recording(); });
+    item(m, 119, "Play back a recording...", [this]() { choose_recording(); });
     item(m, 109, "Open the recordings folder", [this]() { u::make_dirs(record_folder()); u::open_shell(record_folder()); });
     line(m);
     item(m, 104, "Exit", [this]() { PostMessageW(hwnd, WM_CLOSE, 0, 0); });
@@ -55,6 +55,11 @@ void App::build_menu() {
     int id = 120;
     for (auto& [name, x] : color_schemes()) { const Str n = name; item(k, id++, n, [this, n]() { store.set("color_scheme", n); set_theme(n, store.on("night")); show_menu_state(); }); }
     item(m, 130, "Dark", [this]() { store.set("night", store.on("night") ? "0" : "1"); set_theme(store.get("color_scheme"), store.on("night")); show_menu_state(); });
+    line(m);
+    k = in(m, "Date and time in the received text");
+    id = 140;
+    for (auto& s : STAMPS) { const Str v = s.key; item(k, id++, s.name, [this, v]() { store.set("stamp", v); show_menu_state(); status("New messages begin with [" + stamp_text(u::to_epoch(u::utc_now()), store.get("time_zone") == "LOCAL" ? 'L' : 'Z') + (store.on("stamp_hz") ? " 1500 Hz]" : "]")); }); }
+    item(m, 149, "Offset frequency in the received text", [this]() { store.set("stamp_hz", store.on("stamp_hz") ? "0" : "1"); show_menu_state(); });
     m = sub("Modem");
     item(m, 333, "RTTY\tCtrl+M", [this]() { set_op_mode(false, 0, true); });
     item(m, 334, "PSK31 (BPSK31)\tCtrl+M", [this]() { set_op_mode(true, 0, true); });
@@ -114,6 +119,9 @@ void App::show_menu_state() {
     int id = 120;
     for (auto& [name, x] : color_schemes()) tick(id++, store.get("color_scheme") == name);
     tick(130, store.on("night"));
+    id = 140;
+    for (auto& s : STAMPS) tick(id++, store.get("stamp") == s.key);
+    tick(149, store.on("stamp_hz"));
     tick(251, store.on("fkeys_send"));
     CheckMenuRadioItem(menu_, 347, 348, side() == "USB" ? 348 : 347, MF_BYCOMMAND);
     id = 200;
@@ -346,7 +354,7 @@ void App::build_ui() {
         SendMessageW(tips_, TTM_ADDTOOLW, 0, (LPARAM)&ti);
     }
     hint_on(side_btn_, "The mode of the radio. Click for the next one: LSB, LSB-D, USB, USB-D.\nThe signal under the cursor stays there. Your choice holds until the next change\nbetween RTTY and PSK31, which brings the usual one: LSB for RTTY, USB for PSK31.");
-    hint_on(zone_btn_, "The time zone of the clock and of the new messages in the text.\nClick: UTC or the time of this computer. The log always has UTC.");
+    hint_on(zone_btn_, "The time zone of the clock and of the new messages in the text (Z: UTC, L: local).\nClick: UTC or the time of this computer. The log always has UTC.");
     hint_on(mode_btn_, "The mode OpenRTTY receives and sends now. The radio goes with it: LSB for RTTY, USB for PSK31.\nClick: RTTY or PSK31 (Ctrl+M)");
     hint_on(auto_, "When the present mode hears nothing for 5 seconds and the other one is on the band,\nOpenRTTY changes to it. Not during a contact, a contest or while you type.");
     hint_on(rec_btn_, "Record: the sound of the radio, in a WAV file. Click again to stop.\nFile > Open the recordings folder");
