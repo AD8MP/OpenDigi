@@ -5,6 +5,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <regex>
 #include <thread>
 #include <utility>
 
@@ -16,6 +17,7 @@ public:
         stop();
         HANDLE h = CreateFileW(u::W(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (h == INVALID_HANDLE_VALUE) throw std::runtime_error("The recording cannot be opened: " + path);
+        date(u::basename(path));
         try { open(h); } catch (...) { CloseHandle(h); throw; }
         quit_ = false;
         at_ = 0;
@@ -29,8 +31,23 @@ public:
     Str problem() { std::lock_guard<std::mutex> g(mx_); return std::exchange(problem_, {}); }
     std::atomic<double> volume{0.5};                        // 0 to 1
     std::function<void(const int16_t*, size_t)> feed;       // in its own thread
+    // when it was made, as the file says: in its text, or else in its name (the recorder of an Icom). 0: not known
+    int64_t made() const { return made_; }
+    bool made_utc() const { return made_utc_; }             // the file says that this is UTC; otherwise it is whatever that clock showed
     Str side() const { return side_; }                      // the sideband it was recorded in, as the file says: LSB, USB or nothing
 private:
+    void date(const Str& t) {                               // 20261231_181025, OpenRTTY_20261231_181025Z, or "RX 2026-12-31 18:10:25 UTC"
+        static const std::regex form("(?:^|[^0-9])(20[0-9]{2})([-/]?)([0-9]{2})\\2([0-9]{2})[-_ T]([0-9]{2}):?([0-9]{2}):?([0-9]{2})(Z| UTC)?(?![0-9])");
+        std::smatch m;
+        made_ = 0;
+        made_utc_ = false;
+        if (!std::regex_search(t, m, form)) return;
+        auto n = [&](int i) { return std::stoi(m[(size_t)i].str()); };
+        const u::DT d{n(1), n(3), n(4), n(5), n(6), n(7)};
+        if (d.mon < 1 || d.mon > 12 || d.day < 1 || d.day > 31 || d.hour > 23 || d.min > 59 || d.sec > 59) return;
+        made_ = u::to_epoch(d);
+        made_utc_ = m[8].matched;
+    }
     void open(HANDLE h) {
         LARGE_INTEGER whole{};
         GetFileSizeEx(h, &whole);
@@ -61,6 +78,10 @@ private:
             } else if (!c.compare(0, 4, "LIST")) {
                 const Str t = get(at + 8, std::min<uint32_t>(n, 4096));   // OpenRTTY and the recorder of an Icom write the mode here
                 for (auto m : {"LSB", "USB"}) if (side_.empty() && t.find(m) != Str::npos) side_ = m;
+                const int64_t was = made_;
+                const bool utc = made_utc_;
+                date(t);
+                if (!made_) { made_ = was; made_utc_ = utc; }
             } else if (!c.compare(0, 4, "data")) {
                 if (!rate_) break;
                 size_ = std::min<uint64_t>(n, (uint64_t)whole.QuadPart - at - 8) / wide_ * wide_;
@@ -122,6 +143,8 @@ private:
     snd::Samples tail_;
     double next_ = 0;
     Str side_;
+    int64_t made_ = 0;
+    bool made_utc_ = false;
     std::thread thread_;
     std::atomic<bool> quit_{false}, on_{false};
     std::atomic<double> at_{0};

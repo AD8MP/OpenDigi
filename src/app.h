@@ -58,6 +58,7 @@ private:
     void show_menu_state();
     void draw_waterfall(Gdiplus::Graphics& g, int w, int h);
     void draw_cross(Gdiplus::Graphics& g, int w, int h);
+    void draw_scope(Gdiplus::Graphics& g, int w, int h);
     void add_text(const Str& s, COLORREF c);
     void color_last(size_t n, COLORREF c, bool bold);
     void theme_changed();
@@ -83,12 +84,26 @@ private:
     void input_kept();
     void input_set(int dial, int windows, bool keep);
     void received(char c, bool own);
+    Str stamp() const;                                       // date and time of what is heard now
+    double heard_at_ = -100;                                 // the last sign of a signal
+    bool fresh_ = true;                                      // the next letter begins a message
+    int letters_ = 0;                                        // in this line, after the stamp
     Str method() const;
     Str bank_key() const;
     double half() const, usual_middle() const;
     Settings tx_settings() const;                            // with the method and the level of this mode
     void set_op_mode(bool to_psk, double hz, bool by_hand);  // hz 0: near where it listens now
     void show_mode();
+    Str follow();                                            // the radio to the sideband of the mode, with the same signal at the same tone. The new mode, or ""
+    void move_to(const Str& mode);                           // the radio, without losing the signal under the cursor
+    void next_side();                                        // LSB, LSB-D, USB, USB-D, by hand
+    bool side_own_ = false;                                  // chosen so: it stays until the mode changes
+    HWND side_btn_ = nullptr;
+    struct Moved { double at = -100; Str mode; double mhz = 0; } moved_;   // what the radio was told last, until it says so itself
+    Str shown_time(int64_t t) const;                         // in UTC or in the time of this computer, as the button says
+    void change_zone();
+    HWND zone_btn_ = nullptr;
+    Str scope_mode_;                                         // the radio's mode, in the corner of the scope
     bool may_switch();                                       // by itself, now?
     void clicked_band(double hz);
     void rub_out();

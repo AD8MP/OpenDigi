@@ -23,13 +23,15 @@ OpenRTTY {VERSION} receives and sends **RTTY** and **PSK31** with your radio and
 # The main window
 ![controls|The band, the scope at the right, and the controls]
 @The dark picture | The band as the radio hears it: 300 to 3300 Hz of sound, the newest at the top. Click a signal to receive it.
-@The scope | Shows if you are tuned well. See Tuning a signal.
+@The scope | Shows if you are tuned well. See Tuning a signal. In its upper right corner is the **mode of the radio** now.
 @Find signal | Looks for the nearest signal (Ctrl+F).
 @AFC | Follows a signal that drifts, or that you clicked a little beside.
 @Reverse | Turns the RTTY tones round. PSK31 does not need it.
 @Lock TX | You send where you sent before, wherever you click to listen. Off, you send where you listen.
-@RTTY / PSK31 | The mode OpenRTTY receives and sends now. Click it to change to the other one (Ctrl+M).
+@LSB-D | The mode of the radio. Each click goes to the next: LSB, LSB-D, USB, USB-D. See LSB-D and USB-D.
+@RTTY / PSK31 | The mode OpenRTTY receives and sends now. Click it to change to the other one (Ctrl+M). The radio goes to the sideband for it.
 @Auto | OpenRTTY changes between RTTY and PSK31 by itself. See the topic about it.
+@UTC / Local | The time zone of the clock at the left and of the new messages in the text. Click it for UTC or the time of your computer. The log, the names of the recordings and all exports always have UTC.
 @Sound | The level that comes in. Green is right, yellow is almost nothing, red is too much.
 @Copy all text, Clear | Copies all received text, and empties the window.
 @Red dot | **Record**: saves the sound of the radio. While it records, the button is a square; click it to stop.
@@ -46,6 +48,7 @@ An **RTTY** signal is a pair of lines 170 Hz apart. **Click between the two line
 - A PSK31 line that leans or turns means that you are some Hz beside the signal. AFC corrects that in a second or two.
 - **Tune radio to signal** (Ctrl+N) moves the radio so that the signal is at the usual place in the sound, where the narrow filters of the radio are: 2125 Hz for RTTY, 1500 Hz for PSK31.
 # The received text
+Each message begins with the **date and the time**, in gray, in UTC or in local time as the button beside Auto says: the moment when its first letter was read. A new message begins after a pause of 2 seconds without a signal, after you have sent something, when you go to another signal, and after Clear.
 Callsigns are underlined: blue is new, gray is one you worked before on this band in this mode. **Click a word** to put it in the form: a callsign, a name, a state, a number and a grid each go to their own box.
 **Clear** above the text empties the window. **Copy all text** copies all of it, also what has scrolled out of sight, for another program.
 # Auto: RTTY or PSK31
@@ -57,7 +60,7 @@ It leaves the mode alone:
 - in a contest
 - while another signal of the present mode is on the band: click it, or press **Find signal**
 A click on a signal of the other mode changes to that mode at once.
-!note | OpenRTTY moves neither the frequency nor the sideband of your radio when it changes by itself. A PSK31 signal reads the same in LSB and USB, and the RTTY tones follow the sideband. Before you call someone, press **Radio to PSK31** or **Radio to RTTY** if you want the usual sideband.
+!note | The radio goes with it: to USB or USB-D for PSK31, to LSB or LSB-D for RTTY. The frequency on its dial changes too, so that the signal stays under the cursor. See LSB-D and USB-D. While a recording plays, the radio is left alone.
 !note | A weak or very short signal may not be recognised. Then use the button. If you want to stay in one mode, turn Auto off.
 # Nothing readable comes in
 - **Is it the right mode?** Two lines are RTTY, one thin line is PSK31. FT8 and other modes look like thin lines that start and stop every 15 seconds. OpenRTTY does not read those.
@@ -79,6 +82,7 @@ The **green arrow** beside the red dot plays recordings.
 - **Left click**: the last recording. The arrow becomes a **square** with the time; click it to stop.
 - **Right click**: choose which one. **File > Play back a recording** does the same. WAV files of other programs, such as those of an Icom radio, can be played, too (16 bits).
 You hear it on the computer's speakers, never on the radio, as loud as the **Speakers** dial says, or half loud when that is at 0. And OpenRTTY **reads it**, as if it came from the radio: the text, the dark picture and the scope show the recording. It looks for the signal by itself, and with Auto on it changes between RTTY and PSK31. Click another signal to read that one, play it again with another Squelch, or try Reverse.
+- The date and the time in the text are those of the recording, not of now. OpenRTTY takes them from the file. Recordings of OpenRTTY have UTC, which is shown in the time zone you chose. A file of an Icom radio has the clock of the radio in its name; the time is then shown without the word UTC. If the file has no date, you see how far into the recording it is.
 - Two gray lines in the text show where the recording begins and ends. The lamp at the left says **PLAY**.
 - The radio is not heard or read meanwhile. A recording that is being made goes on.
 - You cannot send while a recording plays. Stop it first.
@@ -171,7 +175,10 @@ RTTY is on the air all the time, which heats a radio more than speech. In **Sett
 The same power is used for RTTY and PSK31. If you use both, enter what PSK31 needs, or change it when you change the mode.
 ![radio|Settings > Radio]
 # LSB-D and USB-D
-**RTTY** uses LSB on all bands, **PSK31** uses USB on all bands. That is what nearly everybody does. OpenRTTY sets the radio so when you press **Radio to RTTY** or **Radio to PSK31**, choose a part of a band in the **Radio** menu, or go to another band in the **Freq** box. A sideband you choose on the radio itself is left alone until then. The Radio menu and Settings > Sound can change the side for each mode.
+**RTTY** uses LSB on all bands, **PSK31** uses USB on all bands. That is what nearly everybody does. OpenRTTY sets the radio so when you press **Radio to RTTY** or **Radio to PSK31**, change between RTTY and PSK31 (by the button or by Auto), choose a part of a band in the **Radio** menu, or go to another band in the **Freq** box. A sideband you choose on the radio itself is left alone until then. The Radio menu and Settings > Sound can change the side for each mode.
+**With or without data:** a change between RTTY and PSK31 keeps it. LSB becomes USB, and LSB-D becomes USB-D.
+**The dial moves with the sideband,** so that the station under the cursor stays there. A station that you hear at 1500 Hz is 1500 Hz below the dial in LSB, and 1500 Hz above it in USB. So the dial goes down by 3000 Hz from LSB to USB, and up by the same on the way back. The other signals in the picture change sides.
+**The button left of RTTY / PSK31** chooses the mode of the radio yourself: LSB, LSB-D, USB, USB-D, one after the other. Your choice holds until the next change between RTTY and PSK31.
 The RTTY tones change places with the sideband, so that your signal on the air is right in both. PSK31 is the same in both; only the frequency counts the other way.
 When the radio is in plain LSB or USB, OpenRTTY puts it in the data mode for the message, and back afterwards. OpenLogBook's Voice Key does the same. Without the data mode the radio would send its microphone.
 # The radio transmits, but without power

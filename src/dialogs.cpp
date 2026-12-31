@@ -182,11 +182,11 @@ private:
         hint(this, g, 6, 1, app_->psk() ? "PSK31 needs a clean signal. Set the radio to a quarter or a half of its power (page Radio). Press Test on the air, best into a dummy load, watch the ALC meter "
                             "of the radio, and turn this level down until the ALC does not move at all. It takes effect at once. RTTY has a level of its own." :
                             "RTTY is on the air all the time while it sends. Set the radio to the power it can bear for that, often half (page Radio). Press Test on the air, "
-                            "best into a dummy load, watch the ALC meter of the radio, and move this level until the ALC just stops moving. It takes effect at once. "
+                            "best into a dummy load, watch the ALC meter of the radio, and turn this level until the ALC just stops moving. It takes effect at once. "
                             "Too much level makes your signal wide. PSK31 has a level of its own.", 4);
         choice(g, 7, "side_rule", "Sideband for RTTY", {{"LSB-D (usual for RTTY)", "LSB"}, {"USB-D", "USB"}}, 24);
         choice(g, 8, "psk_side", "Sideband for PSK31", {{"USB-D (usual for PSK31)", "USB"}, {"LSB-D", "LSB"}}, 24);
-        hint(this, g, 9, 1, "Radio to RTTY, Radio to PSK31 and the frequencies of the Radio menu put the radio on these sides. The tones fit themselves to it, so your signal is right in both. A radio in plain LSB or USB "
+        hint(this, g, 9, 1, "A change between RTTY and PSK31, Radio to RTTY, Radio to PSK31 and the frequencies of the Radio menu put the radio on these sides. The tones fit themselves to it, so your signal is right in both. A radio in plain LSB or USB "
                             "goes to its data mode for each message and back, as with OpenLogBook's Voice Key.", 3);
     }
     static Str voice_key() {                                 // the output OpenLogBook's Voice Key has for the radio

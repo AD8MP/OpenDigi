@@ -29,10 +29,11 @@ External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While 
 - 45.45, 50, 75 and 100 baud; shifts of 170, 200, 425, 450 and 850 Hz; reverse; US and European figures; letters after a space (USOS)
 - Sends sound (AFSK) with little splatter outside the signal, or FSK over the DTR or RTS line of a COM port
 - Direct CAT for the Icom, Kenwood, Yaesu, Elecraft and other radios OpenLogBook knows, and flrig and rigctld
-- LSB-D on all bands for RTTY by sound, USB-D for PSK31, or the other way; a radio in LSB or USB goes to its data mode for each message and back
+- LSB-D on all bands for RTTY by sound, USB-D for PSK31, or the other way. The radio follows a change between RTTY and PSK31, and the station under the cursor stays there; a button chooses LSB, LSB-D, USB or USB-D by hand. A radio in LSB or USB goes to its data mode for each message and back
 - Looks up each new callsign: QRZ.com, HamQTH.com, and OpenLogBook's offline callbook, log and country list. Without OpenLogBook it downloads the callbook (FCC USA, ISED Canada) and the country list (country-files.com) itself
 - Six presets for the output, input and squelch dials
 - What the radio hears on the computer's speakers, with its own volume, and silenced by the squelch if you like
+- The date and the time (UTC or local) before each received message; for a recording, when it was on the air
 - Records the sound of the radio as WAV files, plays them back on the speakers, and reads them again
 - Backups of the log and the settings, by itself at the start and the end, with restore
 - Contacts are logged with the frequency of the signal: the mark, or the middle of a PSK31 signal

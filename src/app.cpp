@@ -181,6 +181,9 @@ Settings App::tx_settings() const {
     s["level"] = store.get(level_key());
     return s;
 }
+// the names radios have for LSB and USB with data, as in OpenLogBook's Voice Key. Each has its other side at the same place
+static const StrVec LSBS = {"LSB-D", "LSB-D1", "DATA-L", "DATA-LSB", "PKT-L", "PKTLSB", "PSK-L", "DIGL", "D-LSB", "LSB-DATA", "LSB"},
+                    USBS = {"USB-D", "USB-D1", "DATA-U", "DATA-USB", "PKT-U", "PKTUSB", "PSK-U", "DIGU", "D-USB", "USB-DATA", "USB"};
 void App::set_op_mode(bool to_psk, double hz, bool by_hand) {
     if (by_hand) { hold_until_ = u::mono_seconds() + 120; before_.moved = false; }
     if (to_psk == psk()) { if (hz) tune_sound(hz); return; }
@@ -191,8 +194,10 @@ void App::set_op_mode(bool to_psk, double hz, bool by_hand) {
     if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", theme.text); lines_ = 1; }
     tx_middle_ = hz ? hz : middle_;                          // also with Lock TX: the old place was for the other mode
     tune_sound(hz ? hz : middle_);
-    if (!hz) if (const double f = engine.find(middle_, store.num("shift"), 300)) tune_sound(f);
+    if (!hz) if (const double f = engine.find(middle_, store.num("shift"), 60)) tune_sound(f);   // the cursor stays, or goes to the signal right there
     if (!by_hand) engine.replay();
+    side_own_ = false;                                       // the new mode has its usual sideband, by hand or by itself
+    const Str went = follow();
     tx_middle_ = middle_;
     fill_macros();
     show_mode();
@@ -200,11 +205,79 @@ void App::set_op_mode(bool to_psk, double hz, bool by_hand) {
     show_menu_state();
     call_typed();
     status(Str(by_hand ? "" : "Heard " + Str(to_psk ? "PSK31" : "RTTY") + " at " + u::fmt("%.0f Hz. ", middle_)) + (to_psk ? "OpenRTTY now receives and sends PSK31." : "OpenRTTY now receives and sends RTTY.") +
-           (rig_.connected && method() == "fsk" && !fsk_mode(rig_.mode) ? " Press Radio to RTTY before you send." : ""));
+           (!went.empty() ? " The radio goes to " + went + "." : !before_.on && rig_.connected && !fsk_mode(rig_.mode) && !sound_mode(rig_.mode) ? " The radio is in " + rig_.mode + ": press Radio to " + (to_psk ? "PSK31." : "RTTY.") : Str()));
+}
+// RTTY is sent in LSB and PSK31 in USB (or as Settings > Sound says), with data mode or without as before. The dial moves with it, so that
+// the station under the cursor stays there: 1500 Hz below the dial in LSB is 1500 Hz above a dial that is 3000 Hz lower in USB
+Str App::follow() {
+    if (!rig_.connected || before_.on || engine.sending()) return "";   // a recording does not move the radio
+    if (u::mono_seconds() - moved_.at < 3) { rig_.mode = moved_.mode; rig_.mhz = moved_.mhz; }
+    if (!fsk_mode(rig_.mode) && !sound_mode(rig_.mode)) return "";      // CW, FM and so on: only with the button for it
+    const bool was_fsk = fsk_mode(rig_.mode), fsk = method() == "fsk";
+    Str to;
+    if (fsk || was_fsk) {
+        static const StrVec F = {"RTTY", "FSK", "RTTY-L"};
+        if (fsk && was_fsk) return "";
+        for (auto& want : fsk ? F : side() == "USB" ? USBS : LSBS)
+            for (auto& m : radio.modes()) if (to.empty() && u::upper(m) == want) to = m;
+    } else to = same_mode(side());
+    if (!to.empty()) move_to(to);                                       // otherwise it is there
+    return to;
+}
+void App::move_to(const Str& to) {
+    const bool was_fsk = fsk_mode(rig_.mode);
+    const double here = rig_.mhz + (mode_inverts(rig_.mode) ? 1 : -1) * (middle_ - (was_fsk ? 2125 : 0)) / 1e6;
+    double dial = here - (mode_inverts(to) ? 1 : -1) * middle_ / 1e6;
+    if (!was_fsk && !sound_mode(rig_.mode)) dial = rig_.mhz;            // from CW, FM: nothing to keep
+    if (fsk_mode(to)) {                                                 // the radio makes the tones: its dial is the mark, and its place in the sound is fixed
+        const bool rev = store.on("reverse");
+        dial = here + (rev ? -1 : 1) * half() / 1e6;
+        tune_sound(2125 + (mode_inverts(to) != rev ? -half() : half()));
+    }
+    dial = std::round(dial * 1e6) / 1e6;
+    radio.set_mode(to);
+    radio.set_freq(dial);                                               // after the mode: some radios move it then
+    moved_ = {u::mono_seconds(), to, dial};
+}
+void App::next_side() {
+    if (!rig_.connected) { status("The radio is not connected.", true); return; }
+    if (!off_air()) { status("The radio is transmitting.", true); return; }
+    if (before_.on) { status("A recording is played. Stop it first: the square beside the red dot.", true); return; }
+    if (u::mono_seconds() - moved_.at < 3) { rig_.mode = moved_.mode; rig_.mhz = moved_.mhz; }
+    StrVec have;                                                        // as this radio calls them
+    for (auto* l : {&LSBS, &USBS}) {
+        const auto modes = radio.modes();
+        auto named = [&](const Str& n) { for (auto& m : modes) if (u::upper(m) == n) return m; return Str(); };
+        if (const Str m = named(l->back()); !m.empty()) have.push_back(m);
+        for (size_t i = 0; i + 1 < l->size(); i++) if (const Str m = named((*l)[i]); !m.empty()) { have.push_back(m); break; }
+    }
+    if (have.empty()) { status("The radio offers neither LSB nor USB.", true); return; }
+    const auto at = std::find(have.begin(), have.end(), rig_.mode);
+    const Str to = at == have.end() || at + 1 == have.end() ? have.front() : *(at + 1);
+    side_own_ = true;
+    move_to(to);
+    set_text(side_btn_, to);
+    status("The radio goes to " + to + ". It stays there until OpenRTTY changes between RTTY and PSK31, or you press Radio to " + Str(psk() ? "PSK31." : "RTTY."));
+}
+Str App::shown_time(int64_t t) const {
+    const u::DT d = u::from_epoch(t);
+    if (store.get("time_zone") != "LOCAL") return u::strftime_dt(d, "%Y-%m-%d %H:%M:%S UTC");
+    SYSTEMTIME a{}, b{};
+    a.wYear = (WORD)d.year; a.wMonth = (WORD)d.mon; a.wDay = (WORD)d.day; a.wHour = (WORD)d.hour; a.wMinute = (WORD)d.min; a.wSecond = (WORD)d.sec;
+    if (!SystemTimeToTzSpecificLocalTime(nullptr, &a, &b)) b = a;
+    return u::fmt("%04d-%02d-%02d %02d:%02d:%02d local", b.wYear, b.wMonth, b.wDay, b.wHour, b.wMinute, b.wSecond);
+}
+void App::change_zone() {
+    const bool local = store.get("time_zone") != "LOCAL";
+    store.set("time_zone", local ? "LOCAL" : "UTC");
+    set_text(zone_btn_, local ? "Local" : "UTC");
+    slow_tick();
+    status(local ? "The clock and new messages show the time of this computer. The log stays in UTC." : "The clock and new messages show UTC, as the log does.");
 }
 void App::show_mode() {
     const Str m = psk() ? "PSK31" : "RTTY";
     set_text(mode_btn_, m);
+    set_text(zone_btn_, store.get("time_zone") == "LOCAL" ? "Local" : "UTC");
     set_text(rig_btn_, "Radio to " + m);
     enable(rev_, !psk());
 }
@@ -316,6 +389,7 @@ void App::play_file(const Str& path) {
         before_ = {true, psk(), false, middle_};
         played_heard_ = played_look_ = u::mono_seconds();
         hold_until_ = 0;
+        fresh_ = true;
         tune_sound(middle_);                                 // the recording may be of the other sideband
         received('\n', false);
         add_text("--- " + u::basename(path) + " ---\r\n", ink(RGB(0x70, 0x70, 0x70)));
@@ -332,11 +406,15 @@ void App::play_end() {
     engine.play(false);
     const Before b = before_;
     before_ = {};
+    fresh_ = true;
     drop_until_ = u::mono_seconds() + 0.7;                   // letters of the recording that are still on their way
     if (b.moved && off_air()) {                              // back to where you listened, unless you chose another place meanwhile
         set_op_mode(b.psk, b.middle, true);
         hold_until_ = 0;
-    } else tune_sound(middle_);
+    } else {
+        tune_sound(middle_);
+        if (psk() != b.psk) follow();                        // you chose the other mode meanwhile
+    }
     received('\n', false);
     add_text("--- end of the recording ---\r\n", ink(RGB(0x70, 0x70, 0x70)));
     lines_ = 1;
@@ -416,6 +494,7 @@ Tones App::tones(double middle) {
 }
 void App::tune_sound(double middle) {
     const double half = this->half();
+    if (std::abs(middle - middle_) > 50) fresh_ = true;      // another station
     middle_ = std::clamp(middle, 300 + half, 3300 - half);
     was_inverted_ = inverted();
     engine.tune(tones(middle_));
@@ -439,9 +518,6 @@ double App::mark_mhz() {
     if (sound_mode(rig_.mode)) return rig_.mhz + sign * mark / 1e6;
     return rig_.mhz;
 }
-// the names radios have for LSB and USB with data, as in OpenLogBook's Voice Key. Each has its other side at the same place
-static const StrVec LSBS = {"LSB-D", "LSB-D1", "DATA-L", "DATA-LSB", "PKT-L", "PKTLSB", "PSK-L", "DIGL", "D-LSB", "LSB-DATA", "LSB"},
-                    USBS = {"USB-D", "USB-D1", "DATA-U", "DATA-USB", "PKT-U", "PKTUSB", "PSK-U", "DIGU", "D-USB", "USB-DATA", "USB"};
 Str App::side() { return psk() ? store.get("psk_side") == "LSB" ? "LSB" : "USB" : store.get("side_rule") == "USB" ? "USB" : "LSB"; }   // "BAND", which 1.5.2 had, is LSB
 Str App::same_mode(const Str& s) {
     const StrVec &from = s == "USB" ? LSBS : USBS, &to = s == "USB" ? USBS : LSBS;
@@ -454,7 +530,7 @@ void App::tune_radio(double dial, bool preset) {
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
     radio.set_freq(dial);
     // the sideband for sound. One chosen on the radio stays as long as the band does
-    if (method() == "fsk" || (!preset && freq_to_band(dial) == freq_to_band(rig_.mhz))) return;
+    if (method() == "fsk" || (!preset && (side_own_ || freq_to_band(dial) == freq_to_band(rig_.mhz)))) return;
     const Str m = same_mode(side());
     if (m.empty()) return;                                   // it is on that side, or in CW, FM ...
     radio.set_mode(m);
@@ -474,6 +550,7 @@ void App::net_radio() {
 void App::radio_mode() {
     if (!rig_.connected) { status("The radio is not connected.", true); return; }
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
+    side_own_ = false;
     const bool fsk = method() == "fsk";
     static const StrVec F = {"RTTY", "FSK", "RTTY-L"};
     const Str way = side();
@@ -502,7 +579,14 @@ void App::sideband(const Str& s) {
 // ---------------------------------------------------------------- what comes in
 void App::tick() {
     const bool sending = engine.sending();
-    for (auto& h : engine.take_text()) if (u::mono_seconds() > drop_until_) received(h.c == '\r' && psk() ? '\n' : h.c, false);   // some PSK31 programs send only that
+    const auto heard = engine.take_text();
+    if (!heard.empty() || (engine.receiving() && engine.level() > 0.003)) {   // a pause of 2 seconds ends a message; without any sound
+                                                             // the decoder keeps what it knew of the last letters
+        const double now = u::mono_seconds();
+        if (now - heard_at_ > 2) fresh_ = true;
+        heard_at_ = now;
+    }
+    for (auto& h : heard) if (u::mono_seconds() > drop_until_) received(h.c == '\r' && psk() ? '\n' : h.c, false);   // some PSK31 programs send only that
     if (const auto o = engine.other(); o && o->psk != psk() && may_switch()) { before_.moved = before_.on; set_op_mode(o->psk, o->hz, false); }
     for (char c : engine.take_sent()) received(c, true);
     if (was_sending_ && !sending) {
@@ -542,8 +626,15 @@ void App::tick() {
         meter_.redraw();
     }
 }
+Str App::stamp() const {
+    if (!before_.on) return "[" + shown_time(u::to_epoch(u::utc_now())) + "] ";
+    const int s = (int)player_.seconds();                    // a recording: when it was on the air
+    if (!player_.made()) return u::fmt("[%d:%02d of the recording] ", s / 60, s % 60);
+    if (player_.made_utc()) return "[" + shown_time(player_.made() + s) + "] ";
+    return u::strftime_dt(u::from_epoch(player_.made() + s), "[%Y-%m-%d %H:%M:%S] ");   // the clock of the radio, whatever that was
+}
 void App::received(char c, bool own) {
-    if (c != '\n' && (c < ' ' || c == 127)) { if (c == '\b' && !lines_ && psk() && !own) rub_out(); return; }
+    if (c != '\n' && (c < ' ' || c == 127)) { if (c == '\b' && !lines_ && letters_ && psk() && !own) { rub_out(); letters_--; } return; }
     const COLORREF col = own ? ink(RGB(0xb2, 0x3b, 0x3b)) : theme.text;
     const bool part = (c >= 'A' && c <= 'Z') || (psk() && c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '/';
     if (!part && !own) word_done();
@@ -553,6 +644,17 @@ void App::received(char c, bool own) {
         return;
     }
     if (c == ' ' && (lines_ || !GetWindowTextLengthW(rx_))) return;   // a line of spaces would look empty
+    if (own) fresh_ = true;                                  // what comes after it is an answer
+    else if (fresh_) {
+        if (c == ' ') return;
+        word_done();
+        if (!lines_ && GetWindowTextLengthW(rx_)) add_text("\r\n", col);
+        add_text(stamp(), ink(RGB(0x70, 0x70, 0x70)));
+        fresh_ = false;
+        letters_ = 0;
+    }
+    if (lines_) letters_ = 0;
+    letters_++;
     lines_ = 0;
     add_text(Str(1, c), col);
     if (part && !own) word_ += c;
@@ -573,6 +675,7 @@ void App::clear_text() {
     set_text(rx_, "");
     word_.clear();
     lines_ = 0;
+    fresh_ = true;
     status("The text is cleared.");
 }
 void App::copy_text() {
@@ -601,13 +704,15 @@ void App::clicked_word(LPARAM at) {
     POINTL p{(short)LOWORD(at), (short)HIWORD(at)};
     const LONG i = (LONG)SendMessageW(rx_, EM_CHARFROMPOS, 0, (LPARAM)&p);
     if (i < 0) return;
-    const LONG from = std::max(0L, i - 24);
-    wchar_t b[64] = L"";
-    TEXTRANGEW r{{from, i + 24}, b};
+    const LONG from = std::max(0L, i - 30);
+    wchar_t b[80] = L"";
+    TEXTRANGEW r{{from, i + 30}, b};
     const LONG n = (LONG)SendMessageW(rx_, EM_GETTEXTRANGE, 0, (LPARAM)&r);
     auto part = [](wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'/'; };
     LONG a = i - from, z = a;
     if (a >= n || !part(b[a])) return;
+    for (LONG q = a; q >= 0 && b[q] != L']' && b[q] != L'\r'; q--)   // not the date and time
+        if (b[q] == L'[' && b[q + 1] >= L'0' && b[q + 1] <= L'9' && wcschr(b + q, L':')) return;
     while (a > 0 && part(b[a - 1])) a--;
     while (z < n && part(b[z])) z++;
     use_word(u::upper(u::N(std::wstring(b + a, b + z))));
@@ -773,6 +878,10 @@ void App::slow_tick() {
     const RadioState now = radio.state();
     const bool sending = engine.sending();
     rig_ = now;
+    if (const double t = u::mono_seconds() - moved_.at; now.mode == moved_.mode || !now.connected) moved_.at = -100;
+    else if (t > 0.3 && t < 3) rig_.mode = moved_.mode;      // it has not told yet
+    if (const Str m = !now.on ? "" : !now.connected ? "no radio" : rig_.mode; m != scope_mode_) { scope_mode_ = m; cross_box_.redraw(); }
+    set_text(side_btn_, rig_.connected && !rig_.mode.empty() ? rig_.mode : side());
     if (was_inverted_ != inverted()) tune_sound(middle_);
     // the lamp and the line of the radio, as in OpenLogBook
     if (sending) { set_text(lamp_, " TX "); color(lamp_, RGB(255, 255, 255), RGB(0xc6, 0x28, 0x28)); }
@@ -795,7 +904,7 @@ void App::slow_tick() {
     show_record();
     if (!store.on("tx_lock")) tx_middle_ = t.middle();
     receive_options();
-    set_text(clock_, u::utc_str("UTC %Y-%m-%d  %H:%M:%S"));
+    set_text(clock_, (store.get("time_zone") == "LOCAL" ? "Local " : "UTC ") + shown_time(u::to_epoch(u::utc_now())).substr(0, 19));
     const Contest& c = contest();
     set_text(sends_, c.key.empty() ? "" : c.title + "   you send: " + (c.rst ? "599 " : "") + exchange());
     if (number_sent_) set_text(fld_["stx"], u::fmt("%03d", store.num("next_nr")));

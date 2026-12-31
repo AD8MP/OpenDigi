@@ -49,7 +49,7 @@ void App::build_menu() {
     item(m, 111, "Delete contacts", [this]() { delete_contacts(); });
     line(m);
     item(m, 112, "Copy the received text", [this]() { CHARRANGE was; SendMessageW(rx_, EM_EXGETSEL, 0, (LPARAM)&was); SendMessageW(rx_, EM_SETSEL, 0, -1); SendMessageW(rx_, WM_COPY, 0, 0); SendMessageW(rx_, EM_EXSETSEL, 0, (LPARAM)&was); });
-    item(m, 113, "Clear the received text", [this]() { set_text(rx_, ""); word_.clear(); });
+    item(m, 113, "Clear the received text", [this]() { clear_text(); });
     m = sub("View");
     HMENU k = in(m, "Color scheme");
     int id = 120;
@@ -230,10 +230,14 @@ void App::build_ui() {
     chk(afc_, "AFC", "afc");
     chk(rev_, "Reverse", "reverse");
     chk(lock_, "Lock TX", "tx_lock");
+    side_btn_ = button("USB-D", [this]() { next_side(); });
+    ctl->add(side_btn_, 0, c++, text_w("USB-D") + S(16), bh, W_);
     mode_btn_ = button(psk() ? "PSK31" : "RTTY", [this]() { set_op_mode(!psk(), 0, true); });
     SendMessageW(mode_btn_, WM_SETFONT, (WPARAM)f_bold, TRUE);
     ctl->add(mode_btn_, 0, c++, text_w("PSK31", f_bold) + S(20), bh, W_);
     chk(auto_, "Auto", "auto_mode");
+    zone_btn_ = button(store.get("time_zone") == "LOCAL" ? "Local" : "UTC", [this]() { change_zone(); });
+    ctl->add(zone_btn_, 0, c++, text_w("Local") + S(18), bh, W_);
     meter_.create(this);
     meter_.paint = [this](Graphics& g, int w, int h) {   // the sound level, and red when it is too much
         g.SetSmoothingMode(SmoothingModeNone);
@@ -341,7 +345,9 @@ void App::build_ui() {
         ti.lpszText = LPSTR_TEXTCALLBACKW;
         SendMessageW(tips_, TTM_ADDTOOLW, 0, (LPARAM)&ti);
     }
-    hint_on(mode_btn_, "The mode OpenRTTY receives and sends now.\nClick: RTTY or PSK31 (Ctrl+M)");
+    hint_on(side_btn_, "The mode of the radio. Click for the next one: LSB, LSB-D, USB, USB-D.\nThe signal under the cursor stays there. Your choice holds until the next change\nbetween RTTY and PSK31, which brings the usual one: LSB for RTTY, USB for PSK31.");
+    hint_on(zone_btn_, "The time zone of the clock and of the new messages in the text.\nClick: UTC or the time of this computer. The log always has UTC.");
+    hint_on(mode_btn_, "The mode OpenRTTY receives and sends now. The radio goes with it: LSB for RTTY, USB for PSK31.\nClick: RTTY or PSK31 (Ctrl+M)");
     hint_on(auto_, "When the present mode hears nothing for 5 seconds and the other one is on the band,\nOpenRTTY changes to it. Not during a contact, a contest or while you type.");
     hint_on(rec_btn_, "Record: the sound of the radio, in a WAV file. Click again to stop.\nFile > Open the recordings folder");
     hint_on(play_btn_, "Play Back: the last recording, on the computer's speakers. Click again to stop.\nRight click: choose a recording");
@@ -519,6 +525,20 @@ void App::draw_waterfall(Graphics& g, int w, int h) {
     }
 }
 void App::draw_cross(Graphics& g, int w, int h) {
+    draw_scope(g, w, h);
+    if (scope_mode_.empty()) return;                         // the mode of the radio, in the upper right corner of the window
+    static const bool segoe = FontFamily(L"Segoe UI").IsAvailable();
+    Font f(segoe ? L"Segoe UI" : L"Liberation Sans", (REAL)S(15), FontStyleBold, UnitPixel);
+    StringFormat right;
+    right.SetAlignment(StringAlignmentFar);
+    const std::wstring t = u::W(scope_mode_);
+    RectF box, all(0, 0, (REAL)w, (REAL)h);
+    g.MeasureString(t.c_str(), -1, &f, all, &right, &box);
+    SolidBrush back(Color(190, 0x10, 0x16, 0x20)), ink_b(Color(255, 0xff, 0xd5, 0x4f));
+    g.FillRectangle(&back, box);
+    g.DrawString(t.c_str(), -1, &f, all, &right, &ink_b);
+}
+void App::draw_scope(Graphics& g, int w, int h) {
     g.Clear(Color(255, 0x10, 0x16, 0x20));
     Pen axis(Color(70, 255, 255, 255));
     g.DrawLine(&axis, w / 2, 0, w / 2, h);
