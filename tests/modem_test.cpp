@@ -1,10 +1,12 @@
 // Tests of the modem, on any system: g++ -std=c++17 -O2 tests/modem_test.cpp src/modem.cpp -o modem_test && ./modem_test
 #include "../src/modem.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <random>
 using namespace rtty;
+static const double PI = 3.14159265358979323846;
 static int fails = 0;
 static void check(bool ok, const std::string& what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what.c_str()); if (!ok) fails++; }
 
@@ -118,7 +120,7 @@ int main() {
     }
     {   // the tuning cross: a tone alone is a line along its own axis, a thin oval because a little comes through the other filter
         std::vector<float> v;
-        for (int i = 0; i < Decoder::RATE; i++) v.push_back((float)(0.3 * std::sin(2 * M_PI * M / Decoder::RATE * i)));
+        for (int i = 0; i < Decoder::RATE; i++) v.push_back((float)(0.3 * std::sin(2 * PI * M / Decoder::RATE * i)));
         Decoder d(s, M, S);
         d.afc = false;
         d.feed(v.data(), v.size());
@@ -141,9 +143,9 @@ int main() {
         std::mt19937 g(6);
         std::normal_distribution<double> n;
         double w[2][12], c[2][12], d[2][12];
-        for (int p = 0; p < 2; p++) for (int k = 0; k < 12; k++) { w[p][k] = 2 * M_PI * 5 * n(g) / Decoder::RATE; c[p][k] = n(g) / std::sqrt(12); d[p][k] = n(g) / std::sqrt(12); }
+        for (int p = 0; p < 2; p++) for (int k = 0; k < 12; k++) { w[p][k] = 2 * PI * 5 * n(g) / Decoder::RATE; c[p][k] = n(g) / std::sqrt(12); d[p][k] = n(g) / std::sqrt(12); }
         std::vector<float> q(a.size());   // the same sound a quarter turn later (Hilbert), so that strength and phase both change
-        for (size_t i = 101; i + 101 < a.size(); i++) for (int k = -101; k <= 101; k += 2) q[i] += (float)(2 / (M_PI * k) * (0.54 + 0.46 * std::cos(M_PI * k / 101)) * a[(size_t)((long)i - k)]);
+        for (size_t i = 101; i + 101 < a.size(); i++) for (int k = -101; k <= 101; k += 2) q[i] += (float)(2 / (PI * k) * (0.54 + 0.46 * std::cos(PI * k / 101)) * a[(size_t)((long)i - k)]);
         for (size_t i = 40; i < v.size(); i++) {
             double x = 0;
             for (int p = 0; p < 2; p++) {

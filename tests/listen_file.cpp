@@ -33,7 +33,8 @@ int main(int argc, char** argv) {
     rtty::Spectrum spec;
     r.squelch = p.squelch = 0.65;
     bool psk31 = false;
-    double heard = from, look = 0, seen = 0;
+    psk::Watch watch;
+    watch.reset(from);
     size_t letters = 0;
     printf("[%.0f s: RTTY at %.0f Hz]\n", from, mark);
     const size_t STEP = (size_t)R / 20;
@@ -44,22 +45,19 @@ int main(int argc, char** argv) {
         auto say = [&]() { for (auto& h : psk31 ? p.take() : r.take()) if (h.c && h.c != '\r') { putchar(h.c); letters++; } };
         if (psk31) p.feed(&x[i], STEP); else r.feed(&x[i], STEP);
         say();
-        if (psk31 ? p.receiving() : r.receiving()) { heard = at; seen = 0; continue; }
-        if (at - heard <= 5 || at < look || i < (size_t)R * 4) continue;
-        look = at + 1;
+        const bool in = psk31 ? p.receiving() : r.receiving();
+        if (in && !psk31) { watch.reset(at); continue; }
+        if (i < (size_t)R * 4 || !watch.due(at, in)) continue;
         const std::vector<float> past(x.begin() + (long)(i + STEP - (size_t)R * 4), x.begin() + (long)(i + STEP));
-        const double here = psk31 ? p.middle() : (r.mark() + r.space()) / 2;
-        const auto o = psk31 ? rtty::find_sure(past, spec, s, here, 3000) : psk::find(past, spec, here, 3000);
-        if (o.hz && seen && std::abs(o.hz - seen) < 12) {
+        if (const double hz = watch.look(at, past, spec, s, psk31, psk31 ? p.middle() : (r.mark() + r.space()) / 2, in)) {
             psk31 = !psk31;
-            printf("\n[%.0f s: %s at %.0f Hz]\n", at, psk31 ? "PSK31" : "RTTY", o.hz);
-            if (psk31) p.tune(o.hz); else r.tune(o.hz - side * s.shift / 2, o.hz + side * s.shift / 2);
+            printf("\n[%.0f s: %s at %.0f Hz]\n", at, psk31 ? "PSK31" : "RTTY", hz);
+            if (psk31) p.tune(hz); else r.tune(hz - side * s.shift / 2, hz + side * s.shift / 2);
             const size_t back = std::min(i + STEP, (size_t)R * 5);
             if (psk31) p.feed(&x[i + STEP - back], back); else r.feed(&x[i + STEP - back], back);
             say();
-            heard = at;
-            seen = 0;
-        } else seen = o.hz;
+            watch.reset(at);
+        }
     }
     printf("\n[%zu letters]\n", letters);
 }

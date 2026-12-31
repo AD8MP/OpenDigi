@@ -21,7 +21,6 @@ static snd::Device device(bool input, const Str& id) {
     if (id.empty()) throw snd::SoundError("Choose the sound " + Str(input ? "input" : "output") + " of the radio in Settings > Sound");
     throw snd::SoundError("The sound " + Str(input ? "input" : "output") + " of the radio is not there. Is it connected and turned on?");
 }
-static const double QUIET = 5;                                // seconds without a signal before the other mode is looked for
 struct Com { Com() { CoInitializeEx(nullptr, COINIT_MULTITHREADED); } ~Com() { CoUninitialize(); } };
 
 // ---------------------------------------------------------------- receive
@@ -91,8 +90,8 @@ void Engine::hear(Settings s, Str id) {
             { std::lock_guard<std::mutex> g(mx_); rx_problem_.clear(); t = want_; retune_ = false; spec_ = std::make_unique<rtty::Spectrum>(); past_.clear(); modem_ = modem_settings(s); }
             rtty::Decoder d(modem_settings(s), t.mark, t.space);
             psk::Decoder p(t.middle());
-            double heard_at = u::mono_seconds(), look_at = 0;
-            Other seen;                                              // must be there twice
+            psk::Watch watch;
+            watch.reset(u::mono_seconds());
             snd::Samples got, heard;
             Speaker speaker(RATE, id, u::get(s, "sound_out"));
             std::vector<float> f;
@@ -102,7 +101,7 @@ void Engine::hear(Settings s, Str id) {
                 in.take(got, peak);
                 if (got.size() > (size_t)RATE * 20) got.erase(got.begin(), got.end() - RATE);   // the computer slept. A shorter delay is made good: decoding is much faster than the sound
                 in.lost = false;
-                if (retune_.exchange(false)) { { std::lock_guard<std::mutex> g(mx_); t = want_; } d.tune(t.mark, t.space); p.tune(t.middle()); heard_at = u::mono_seconds(); seen = {}; again = replay_.exchange(false) && !sending_; }
+                if (retune_.exchange(false)) { { std::lock_guard<std::mutex> g(mx_); t = want_; } d.tune(t.mark, t.space); p.tune(t.middle()); watch.reset(u::mono_seconds()); again = replay_.exchange(false) && !sending_; }
                 const bool psk31 = psk_;
                 d.afc = p.afc = afc_;
                 d.squelch = p.squelch = squelch_;
@@ -143,14 +142,9 @@ void Engine::hear(Settings s, Str id) {
                 else past_.insert(past_.end(), f.begin(), f.end());
                 if (past_.size() > (size_t)RATE * 6) past_.erase(past_.begin(), past_.end() - RATE * 5);
                 const double at = u::mono_seconds();
-                if (receiving_ || sending_ || !watch_ || retune_) { heard_at = at; seen = {}; other_.reset(); }
-                else if (at - heard_at > QUIET && at > look_at && past_.size() >= (size_t)RATE * 4) {
-                    look_at = at + 1;
-                    const double here = now_.middle();
-                    const auto sound = past(4);
-                    const psk::Found o = psk31 ? rtty::find_sure(sound, *spec_, modem_, here, 3000) : psk::find(sound, *spec_, here, 3000);
-                    if (o.hz && seen.hz && std::abs(o.hz - seen.hz) < 12) other_ = Other{!psk31, o.hz};
-                    seen = {!psk31, o.hz};
+                if (sending_ || !watch_ || retune_ || (receiving_ && !psk31)) { watch.reset(at); other_.reset(); }
+                else if (past_.size() >= (size_t)RATE * 4 && watch.due(at, receiving_)) {
+                    if (const double hz = watch.look(at, past(4), *spec_, modem_, psk31, now_.middle(), receiving_)) other_ = Other{!psk31, hz};
                 }
             }
         } catch (std::exception& e) {

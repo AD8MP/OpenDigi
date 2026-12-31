@@ -203,3 +203,26 @@ psk::Found rtty::find_sure(const std::vector<float>& sound, const Spectrum& s, c
     }
     return best.quality > 0.7 ? best : psk::Found{};
 }
+
+// An RTTY station has two tones, and one of them alone can look like PSK31 for a moment. So RTTY that decodes always counts more.
+bool psk::Watch::due(double now, bool receiving) {
+    if (now < next_) return false;
+    if (receiving) return true;                              // the caller asks this only while it receives PSK31
+    return now - heard_ > QUIET;
+}
+double psk::Watch::look(double now, const std::vector<float>& sound, const rtty::Spectrum& s, const rtty::Settings& m, bool psk31, double here, bool receiving) {
+    next_ = now + (receiving ? 2 : 1);
+    if (receiving) heard_ = now;
+    const Found r = rtty::find_sure(sound, s, m, here, receiving ? m.shift / 2 + 20 : 3000);
+    double other = 0;
+    if (receiving) other = psk31 ? r.hz : 0;                 // what it takes for PSK31 is a tone of an RTTY station
+    else {
+        Found p = find(sound, s, here, 3000);
+        if (r.hz && std::fabs(p.hz - r.hz) < m.shift / 2 + 30) p = {};
+        if (psk31 ? p.hz : r.hz) own_ = now;
+        else if (!own_ || now - own_ > KEEP_OWN) other = psk31 ? r.hz : p.hz;
+    }
+    const bool twice = other && seen_ && std::fabs(other - seen_) < 12;
+    seen_ = twice ? 0 : other;
+    return twice ? other : 0;
+}

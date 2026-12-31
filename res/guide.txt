@@ -53,6 +53,7 @@ It leaves the mode alone:
 - for a minute after you sent, because an answer may come
 - for two minutes after you chose the mode yourself, and half a minute after you clicked a signal
 - in a contest
+- while another signal of the present mode is on the band: click it, or press **Find signal**
 A click on a signal of the other mode changes to that mode at once.
 !note | OpenRTTY moves neither the frequency nor the sideband of your radio when it changes by itself. A PSK31 signal reads the same in LSB and USB, and the RTTY tones follow the sideband. Before you call someone, press **Radio to PSK31** or **Radio to RTTY** if you want the usual sideband.
 !note | A weak or very short signal may not be recognised. Then use the button. If you want to stay in one mode, turn Auto off.

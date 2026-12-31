@@ -75,3 +75,15 @@ namespace rtty {
 // the same for RTTY: a pair of tones that really decodes, either way round
 psk::Found find_sure(const std::vector<float>& sound, const Spectrum& s, const Settings& m, double about, double reach);
 }
+namespace psk {
+// Is the other mode on the band, and the present one not? Asked again and again; it answers when it is sure.
+class Watch {
+public:
+    static constexpr double QUIET = 5, KEEP_OWN = 10;      // seconds without text before it looks; how long a signal of the present mode elsewhere keeps the mode
+    void reset(double now) { heard_ = now; own_ = seen_ = 0; }
+    bool due(double now, bool receiving);                  // time to look? receiving: text comes in
+    double look(double now, const std::vector<float>& sound, const rtty::Spectrum& s, const rtty::Settings& m, bool psk31, double here, bool receiving);   // Hz of the other mode, or 0
+private:
+    double heard_ = 0, next_ = 0, own_ = 0, seen_ = 0;
+};
+}

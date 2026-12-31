@@ -9,7 +9,7 @@ if not exist build\shared mkdir build\shared
 rem OPENRTTY_OUT: write the exe somewhere else, for example while openrtty.exe is running
 if defined OPENRTTY_OUT (set "OUT=%OPENRTTY_OUT%") else (set OUT=openrtty.exe)
 set CXXFLAGS=-std=c++17 -O2 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-missing-field-initializers -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -Isrc
-set SRCS=shared/util shared/ui shared/night shared/net shared/cat shared/radios_gen shared/rigctl shared/rigdata shared/rigdata_gen shared/bands shared/unzip modem store contest radio engine olb lookup callbook splash app_ui app dialogs main
+set SRCS=shared/util shared/ui shared/night shared/net shared/cat shared/radios_gen shared/rigctl shared/rigdata shared/rigdata_gen shared/bands shared/unzip modem psk store backup guide contest radio engine olb lookup callbook splash app_ui app dialogs main
 set OBJS=
 for %%f in (%SRCS%) do (
   echo Compiling %%f.cpp
