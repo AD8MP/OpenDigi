@@ -175,10 +175,8 @@ private:
         }
         add_label(this, g, 5, 0, Str("Sending level") + (app_->psk() ? ", PSK31" : ", RTTY"));
         Grid* l = g->add_grid(5, 1, W_);
-        level_ = make(TRACKBAR_CLASSW, "", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS);
-        SendMessageW(level_, TBM_SETRANGE, TRUE, MAKELPARAM(1, 100));
-        SendMessageW(level_, TBM_SETPOS, TRUE, app_->store.num(app_->level_key()));
-        l->add(level_, 0, 0, S(330), button_h(), W_);
+        l->add(level_.create(this), 0, 0, S(58), S(58), W_);
+        level_.show(std::max(1, app_->store.num(app_->level_key())));
         percent_ = label("", f_bold, SS_CENTERIMAGE);
         l->add(percent_, 0, 1, S(60), button_h(), W_, 1, 1, {S(8), 0, 0, 0});
         hint(this, g, 6, 1, app_->psk() ? "PSK31 needs a clean signal. Set the radio to a quarter or a half of its power (page Radio). Press Test on the air, best into a dummy load, watch the ALC meter "
@@ -197,7 +195,7 @@ private:
     }
     void test_air() {
         if (air_) { app_->air_test_ends(); set_text(air_btn_, "Stopping..."); enable(air_btn_, false); return; }
-        const Str p = app_->air_test(chosen("sound_out"), (int)SendMessageW(level_, TBM_GETPOS, 0, 0));
+        const Str p = app_->air_test(chosen("sound_out"), std::max(1, level_.value()));
         color(tried_, ink(RGB(0xb0, 0, 0)));
         set_text(tried_, p.empty() ? Str("ON THE AIR. ") + (app_->psk() ? "Turn the level down until the ALC does not move." : "Move the level until the ALC just stops moving.") : p);
         if (!p.empty()) return;
@@ -207,7 +205,7 @@ private:
         enable(try_, false);
     }
     void air_tick() {
-        const int v = (int)SendMessageW(level_, TBM_GETPOS, 0, 0);
+        const int v = std::max(1, level_.value());
         set_text(percent_, std::to_string(v) + " %");
         if (!air_) return;
         app_->engine.send_level(v);
@@ -230,7 +228,7 @@ private:
     void try_sound() {
         Settings s = taken();
         s["op_mode"] = app_->store.get("op_mode");
-        s["level"] = std::to_string(SendMessageW(level_, TBM_GETPOS, 0, 0));
+        s["level"] = std::to_string(std::max(1, level_.value()));
         const Str id = u::get(s, "sound_out");
         enable(try_, false);
         uncolor(tried_);
@@ -449,7 +447,7 @@ private:
             const Str kept = app_->store.get(k), now = text(v_[k]);
             d[k] = secret_read(kept) == now ? kept : secret_keep(now);
         }
-        d[app_->level_key()] = std::to_string(SendMessageW(level_, TBM_GETPOS, 0, 0));
+        d[app_->level_key()] = std::to_string(std::max(1, level_.value()));
         return d;
     }
     void test() {
@@ -509,7 +507,8 @@ private:
     HWND last_ = nullptr;
     HWND book_btn_ = nullptr, book_lbl_ = nullptr;           // the callbook without OpenLogBook
     bool book_ran_ = false;
-    HWND model_ = nullptr, note_ = nullptr, result_ = nullptr, level_ = nullptr;
+    HWND model_ = nullptr, note_ = nullptr, result_ = nullptr;
+    Dial level_;
 };
 
 class MacroDialog : public Window {

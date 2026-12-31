@@ -40,6 +40,7 @@ void App::build_menu() {
     line(m);
     item(m, 102, "Send waiting contacts to OpenLogBook", [this]() { flying_.clear(); hand_over_waiting(); });
     item(m, 103, "Open the data folder", []() { u::open_shell(u::data_dir()); });
+    item(m, 110, "Play back a recording...", [this]() { choose_recording(); });
     item(m, 109, "Open the recordings folder", [this]() { u::make_dirs(record_folder()); u::open_shell(record_folder()); });
     line(m);
     item(m, 104, "Exit", [this]() { PostMessageW(hwnd, WM_CLOSE, 0, 0); });
@@ -256,7 +257,11 @@ void App::build_ui() {
     dg->add(button("Copy all text", [this]() { copy_text(); }), 0, 0, button_w("Copy all text"), bh, W_ | S_);
     dg->add(button("Clear", [this]() { clear_text(); }), 0, 1, button_w("Clear"), bh, W_ | S_);
     rec_btn_ = button("Record", [this]() { toggle_record(); });
-    dg->add(rec_btn_, 0, 2, std::max(button_w("Record"), text_w("Stop 88:88") + S(14)), bh, W_ | S_);
+    Grid* rg = dg->add_grid(0, 2, W_ | S_);
+    rg->hgap = S(3);
+    rg->add(rec_btn_, 0, 0, text_w("88:88") + S(32), bh, W_);
+    play_btn_ = button("Play Back", [this]() { play_back(); });
+    rg->add(play_btn_, 0, 1, text_w("88:88") + S(32), bh, W_);
     dg->add(spk_dial_.create(this), 0, 3, S(46), S(46), W_);
     spk_lbl_ = label("Speakers\n100 % SQL", f_small);
     dg->add(spk_lbl_, 0, 4, text_w("100 % SQL", f_small) + S(4), line_h(f_small) * 2 + S(2), W_);
@@ -338,7 +343,8 @@ void App::build_ui() {
     }
     hint_on(mode_btn_, "The mode OpenRTTY receives and sends now.\nClick: RTTY or PSK31 (Ctrl+M)");
     hint_on(auto_, "When the present mode hears nothing for 5 seconds and the other one is on the band,\nOpenRTTY changes to it. Not during a contact, a contest or while you type.");
-    hint_on(rec_btn_, "Records the sound of the radio in a WAV file.\nFile > Open the recordings folder");
+    hint_on(rec_btn_, "Record: the sound of the radio, in a WAV file. Click again to stop.\nFile > Open the recordings folder");
+    hint_on(play_btn_, "Play Back: the last recording, on the computer's speakers. Click again to stop.\nRight click: choose a recording");
     hint_on(lock_, "You send where you sent before, wherever you listen.");
     Grid* ms = mg->add_grid(0, 1, N_);
     ms->vgap = S(3);
@@ -457,7 +463,7 @@ void App::draw_waterfall(Graphics& g, int w, int h) {
     static const bool segoe = FontFamily(L"Segoe UI").IsAvailable();   // not under Wine
     Font f(segoe ? L"Segoe UI" : L"Liberation Sans", (REAL)S(11), FontStyleRegular, UnitPixel);
     SolidBrush text(Color(255, 0xb0, 0xc0, 0xd0));
-    const Str bad = engine.listen_problem();
+    const Str bad = before_.on ? Str() : engine.listen_problem();
     if (!bad.empty() || pic_.empty()) {
         StringFormat mid;
         mid.SetAlignment(StringAlignmentCenter);

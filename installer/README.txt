@@ -1,4 +1,4 @@
-OpenRTTY @VERSION@ - radioteletype (RTTY) for amateur radio, for Windows 10 and 11 (64-bit)
+OpenRTTY @VERSION@ - RTTY and PSK31 for amateur radio, for Windows 10 and 11 (64-bit)
 
 TO INSTALL
 1. Run OpenRTTY-Setup-@VERSION@.exe. It installs for you only and needs no administrator
@@ -6,7 +6,8 @@ TO INSTALL
    Choose More info > Run anyway if you trust the download.
 2. Start OpenRTTY. In Settings enter your callsign, and choose your radio, its COM port
    and its sound input and output (often "USB Audio CODEC").
-3. Press Radio to RTTY, and click between the two lines of a signal.
+3. Press Radio to RTTY, and click between the two lines of a signal. The button beside
+   Lock TX changes to PSK31 and back; with Auto on, OpenRTTY does it by itself.
 
 Help > User's Guide explains the rest. Try sending with a dummy load first.
 

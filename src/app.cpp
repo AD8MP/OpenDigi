@@ -11,7 +11,7 @@ using namespace ui;
 App::App() {
     store.load();
     set_theme(store.get("color_scheme"), store.on("night"));
-    create("OpenRTTY " APP_VERSION, 1240, 800, nullptr, true, false, 1170, 660);
+    create("OpenRTTY " APP_VERSION, 1240, 800, nullptr, true, false, 1230, 660);
     build_menu();
     build_ui();
 }
@@ -29,12 +29,14 @@ void App::start() {
     theme_changed();
     tune_sound(middle_);
     on_close = [this]() {
+        play_end();
         if (engine.sending()) { engine.stop_send(); engine.wait_sent(); }   // never leave the radio on the air
         try {
             store.set({{level_key(), std::to_string(std::max(1, out_dial_.value()))}, {"middle", std::to_string((int)std::lround(middle_))}, {"last_freq", u::trim(text(fld_["freq"]))}, {"tx_pwr", u::trim(text(fld_["pwr"]))},
                        {"squelch", std::to_string(sq_dial_.value())}, {"maximized", IsZoomed(hwnd) ? "1" : "0"}});
         } catch (std::exception& e) { error(this, e.what()); }
         if (store.on("backup_shutdown") && !store.get("backup_dir").empty() && !auto_backup("shutdown", false) && !ask(this, text(status_) + "\n\nExit anyway?")) return false;
+        play_end();
         engine.stop_listen();
         engine.record_end();
         olb.stop();
@@ -180,7 +182,7 @@ Settings App::tx_settings() const {
     return s;
 }
 void App::set_op_mode(bool to_psk, double hz, bool by_hand) {
-    if (by_hand) hold_until_ = u::mono_seconds() + 120;
+    if (by_hand) { hold_until_ = u::mono_seconds() + 120; before_.moved = false; }
     if (to_psk == psk()) { if (hz) tune_sound(hz); return; }
     if (!off_air()) { status("The radio is transmitting.", true); return; }
     store.set("op_mode", to_psk ? "PSK31" : "RTTY");
@@ -212,6 +214,7 @@ bool App::may_switch() {
 }
 void App::clicked_band(double hz) {
     hold_until_ = std::max(hold_until_, u::mono_seconds() + 30);
+    before_.moved = false;
     if (store.on("auto_mode") && off_air()) if (const auto o = engine.what(hz); o.hz && o.psk != psk()) { set_op_mode(o.psk, o.hz, false); return; }
     const double f = engine.find(hz, store.num("shift"), psk() ? 40 : 70);
     tune_sound(f ? f : hz);
@@ -238,7 +241,120 @@ void App::toggle_record() {
 }
 void App::show_record() {
     const int s = (int)engine.recorded();
-    set_text(rec_btn_, engine.recording() ? u::fmt("Stop %d:%02d", s / 60, s % 60) : Str("Record"));
+    const int p = (int)player_.seconds();
+    const bool rec = engine.recording(), play = player_.playing();
+    set_text(rec_btn_, rec ? u::fmt("%d:%02d", s / 60, s % 60) : Str("Record"));
+    set_text(play_btn_, play ? u::fmt("%d:%02d", p / 60, p % 60) : Str("Play Back"));
+}
+// The buttons have a symbol: a red dot to record, an arrow to play, a square to stop, and beside the square how long it has been going
+bool App::draw_symbol(DRAWITEMSTRUCT* d) {
+    using namespace Gdiplus;
+    if (d->CtlType != ODT_BUTTON || (d->hwndItem != rec_btn_ && d->hwndItem != play_btn_)) return false;
+    const bool rec = d->hwndItem == rec_btn_, busy = rec ? engine.recording() : player_.playing(), down = d->itemState & ODS_SELECTED, focus = d->itemState & ODS_FOCUS;
+    const RECT& r = d->rcItem;
+    auto c = [](COLORREF x) { return Color(255, GetRValue(x), GetGValue(x), GetBValue(x)); };
+    const COLORREF ink_now = down ? RGB(255, 255, 255) : theme.text;
+    {
+        Graphics g(d->hDC);
+        g.Clear(c(theme.bg));
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        const REAL w = (REAL)(r.right - r.left), h = (REAL)(r.bottom - r.top), k = (REAL)S(3) * 2;
+        GraphicsPath p;
+        p.AddArc(0.5f, 0.5f, k, k, 180, 90);
+        p.AddArc(w - 1.5f - k, 0.5f, k, k, 270, 90);
+        p.AddArc(w - 1.5f - k, h - 1.5f - k, k, k, 0, 90);
+        p.AddArc(0.5f, h - 1.5f - k, k, k, 90, 90);
+        p.CloseFigure();
+        SolidBrush face(c(down ? theme.dark : theme.btn));
+        g.FillPath(&face, &p);
+        Pen rim(c(focus ? theme.acc : ink(RGB(0x8c, 0x8c, 0x8c))), focus ? 2.0f : 1.0f);
+        g.DrawPath(&rim, &p);
+        const REAL z = (REAL)S(12), x = busy ? (REAL)S(8) : (w - z) / 2, y = (h - z) / 2;
+        SolidBrush red(c(down ? ink_now : RGB(0xd8, 0x2c, 0x24))), green(c(down ? ink_now : theme.night ? RGB(0x5c, 0xc8, 0x6c) : RGB(0x1f, 0x86, 0x36))), plain(c(rec && !down ? RGB(0xd8, 0x2c, 0x24) : ink_now));
+        if (busy) g.FillRectangle(&plain, x, y + S(1), z - S(2), z - S(2));
+        else if (rec) g.FillEllipse(&red, x, y, z, z);
+        else { const PointF t[3] = {{x + S(1), y - S(1)}, {x + S(1), y + z + S(1)}, {x + z + S(1), y + z / 2}}; g.FillPolygon(&green, t, 3); }
+    }
+    if (busy) {
+        RECT t = r;
+        t.left += S(8) + S(12);
+        SetBkMode(d->hDC, TRANSPARENT);
+        SetTextColor(d->hDC, ink_now);
+        const HGDIOBJ was = SelectObject(d->hDC, f_normal);
+        DrawTextW(d->hDC, u::W(text(d->hwndItem)).c_str(), -1, &t, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        SelectObject(d->hDC, was);
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------- playing back
+void App::play_back() {
+    if (before_.on) { play_end(); return; }
+    Str last;
+    int64_t when = 0;
+    for (auto& n : u::list_dir(record_folder(), "*.wav")) {
+        const Str p = u::path_join(record_folder(), n);
+        if (engine.recording() && p == engine.record_path()) continue;   // that one is not finished
+        if (const int64_t t = u::file_mtime(p); t >= when) { when = t; last = p; }
+    }
+    if (last.empty()) { status("There is no recording yet. Press the red dot to make one, or right-click the arrow to choose a file.", true); return; }
+    play_file(last);
+}
+void App::choose_recording() {
+    u::make_dirs(record_folder());
+    const Str p = open_file(this, "Play back a recording", "Recordings (WAV)|*.wav|All files|*.*", record_folder());
+    if (!p.empty()) play_file(p);
+}
+void App::play_file(const Str& path) {
+    if (!off_air()) { status("Not while the radio transmits.", true); return; }
+    try {
+        show_speaker();
+        if (before_.on) play_end();
+        player_.feed = [this](const int16_t* p, size_t n) { engine.feed(p, n); };
+        engine.play(true);
+        try { player_.start(path, store.get("sound_in"), store.get("sound_out")); } catch (...) { engine.play(false); throw; }
+        before_ = {true, psk(), false, middle_};
+        played_heard_ = played_look_ = u::mono_seconds();
+        hold_until_ = 0;
+        tune_sound(middle_);                                 // the recording may be of the other sideband
+        received('\n', false);
+        add_text("--- " + u::basename(path) + " ---\r\n", ink(RGB(0x70, 0x70, 0x70)));
+        lines_ = 1;
+        const int s = (int)player_.length();
+        status(u::fmt("Playing back on the speakers, %d:%02d: ", s / 60, s % 60) + u::basename(path));
+    } catch (std::exception& e) { status(e.what(), true); }
+    show_record();
+}
+
+void App::play_end() {
+    if (!before_.on) return;
+    player_.stop();
+    engine.play(false);
+    const Before b = before_;
+    before_ = {};
+    drop_until_ = u::mono_seconds() + 0.7;                   // letters of the recording that are still on their way
+    if (b.moved && off_air()) {                              // back to where you listened, unless you chose another place meanwhile
+        set_op_mode(b.psk, b.middle, true);
+        hold_until_ = 0;
+    } else tune_sound(middle_);
+    received('\n', false);
+    add_text("--- end of the recording ---\r\n", ink(RGB(0x70, 0x70, 0x70)));
+    lines_ = 1;
+    status("The recording has ended. OpenRTTY hears the radio again.");
+    show_record();
+}
+// While a recording plays nobody knows yet where its signals are: OpenRTTY goes to them by itself
+void App::play_look() {
+    const double now = u::mono_seconds();
+    if (engine.receiving()) played_heard_ = now;
+    if (now - played_heard_ < 3 || now - played_look_ < 1.5 || now < hold_until_) return;
+    played_look_ = now;
+    const double f = engine.find_sure(middle_);
+    if (!f || std::abs(f - middle_) < 8) return;
+    before_.moved = true;
+    tune_sound(f);
+    engine.replay();
+    played_heard_ = now;
 }
 
 // ---------------------------------------------------------------- backups
@@ -293,7 +409,7 @@ void App::restore_backup() {
 }
 
 // ---------------------------------------------------------------- tones
-bool App::inverted() { return mode_inverts(rig_.connected && !rig_.mode.empty() ? rig_.mode : side()) != store.on("reverse"); }
+bool App::inverted() { return mode_inverts(before_.on && !player_.side().empty() ? player_.side() : rig_.connected && !rig_.mode.empty() ? rig_.mode : side()) != store.on("reverse"); }
 Tones App::tones(double middle) {
     const double half = this->half();
     return inverted() ? Tones{middle + half, middle - half} : Tones{middle - half, middle + half};
@@ -386,8 +502,8 @@ void App::sideband(const Str& s) {
 // ---------------------------------------------------------------- what comes in
 void App::tick() {
     const bool sending = engine.sending();
-    for (auto& h : engine.take_text()) received(h.c == '\r' && psk() ? '\n' : h.c, false);   // some PSK31 programs send only that
-    if (const auto o = engine.other(); o && o->psk != psk() && may_switch()) set_op_mode(o->psk, o->hz, false);
+    for (auto& h : engine.take_text()) if (u::mono_seconds() > drop_until_) received(h.c == '\r' && psk() ? '\n' : h.c, false);   // some PSK31 programs send only that
+    if (const auto o = engine.other(); o && o->psk != psk() && may_switch()) { before_.moved = before_.on; set_op_mode(o->psk, o->hz, false); }
     for (char c : engine.take_sent()) received(c, true);
     if (was_sending_ && !sending) {
         if (word_.size()) word_.clear();
@@ -578,6 +694,7 @@ void App::preset_chosen(int at) {
 void App::show_speaker() {
     set_text(spk_lbl_, "Speakers\n" + (spk_dial_.value() && !spk_told_.empty() ? Str("no sound") : std::to_string(spk_dial_.value()) + " %" + (store.on("spk_sq") ? " SQL" : "")));
     engine.speaker(spk_dial_.value() / 100.0, store.on("spk_sq"));
+    player_.volume = spk_dial_.value() ? spk_dial_.value() / 100.0 : 0.5;   // at 0 the radio is silent, but who presses Play wants to hear it
 }
 void App::speaker_turned(int v, bool done) {
     if (done) keep_dials({{"spk_vol", std::to_string(v)}});
@@ -650,6 +767,7 @@ void App::update_book(bool all) {
 
 void App::slow_tick() {
     show_dials();
+    upper_typed();
     const Str quiet = engine.speaker_problem();
     if (quiet != spk_told_) { spk_told_ = quiet; if (!quiet.empty()) status(quiet + ".", true); show_speaker(); }
     const RadioState now = radio.state();
@@ -658,6 +776,7 @@ void App::slow_tick() {
     if (was_inverted_ != inverted()) tune_sound(middle_);
     // the lamp and the line of the radio, as in OpenLogBook
     if (sending) { set_text(lamp_, " TX "); color(lamp_, RGB(255, 255, 255), RGB(0xc6, 0x28, 0x28)); }
+    else if (before_.on) { set_text(lamp_, " PLAY "); color(lamp_, RGB(255, 255, 255), RGB(0x1f, 0x5f, 0xa8)); }
     else if (!now.on) { set_text(lamp_, " RIG OFF "); color(lamp_, RGB(255, 255, 255), RGB(0x9e, 0x9e, 0x9e)); }
     else if (now.connected) { set_text(lamp_, " RX "); color(lamp_, RGB(255, 255, 255), RGB(0x2e, 0x7d, 0x32)); }
     else { set_text(lamp_, " NO RIG "); color(lamp_, RGB(255, 255, 255), RGB(0xe5, 0x73, 0x73)); }
@@ -671,6 +790,8 @@ void App::slow_tick() {
     set_text(tone_lbl_, psk() ? u::fmt("PSK31  %4.0f Hz", t.mark) : u::fmt("M %4.0f  S %4.0f Hz", t.mark, t.space));
     engine.watch(may_switch());
     if (const Str p = engine.record_problem(); !p.empty()) status(p, true);
+    if (const Str p = player_.problem(); !p.empty()) status(p + ". The recording is read all the same.", true);
+    if (before_.on) { if (player_.playing() && !sending) play_look(); else play_end(); }
     show_record();
     if (!store.on("tx_lock")) tx_middle_ = t.middle();
     receive_options();
@@ -715,6 +836,7 @@ bool App::can_transmit() {
     return p.empty();
 }
 Str App::cannot_transmit() {
+    if (before_.on) return "A recording is played. Stop it first: the square beside the red dot.";
     if (u::trim(store.get("station_callsign")).empty()) return "Enter your callsign first: Settings > Station.";
     const bool fsk = method() == "fsk";
     const Str p = radio.line_problem();
@@ -815,8 +937,32 @@ void App::toggle_tune() {
     tune_until_ = u::mono_seconds() + 15;
     status(psk() ? "The idle signal of PSK31 is on the air for 15 seconds. Esc stops it." : "The mark is on the air for 15 seconds. Esc stops it.");
 }
+// What was pasted, or typed in PSK31 before. Typed letters are changed at once, in pre_translate
+void App::upper_typed() {
+    if (psk()) return;
+    const std::wstring w = u::W(u::replace_all(text(txbox_), "\r\n", "\n"));   // one place for a new line, as the box counts
+    auto low = [](wchar_t c) { return c >= L'a' && c <= L'z'; };
+    if (std::none_of(w.begin() + (long)std::min(typed_, w.size()), w.end(), low)) return;
+    const bool same = !unsent_.empty() && text(txbox_) == unsent_;
+    CHARRANGE was;
+    SendMessageW(txbox_, EM_EXGETSEL, 0, (LPARAM)&was);
+    SendMessageW(txbox_, WM_SETREDRAW, FALSE, 0);
+    for (size_t i = typed_; i < w.size(); i++) if (low(w[i])) {
+        size_t n = i;
+        while (n < w.size() && low(w[n])) n++;
+        CHARRANGE r{(LONG)i, (LONG)n};
+        SendMessageW(txbox_, EM_EXSETSEL, 0, (LPARAM)&r);
+        SendMessageW(txbox_, EM_REPLACESEL, TRUE, (LPARAM)u::W(u::upper(u::N(w.substr(i, n - i)))).c_str());
+        i = n;
+    }
+    SendMessageW(txbox_, EM_EXSETSEL, 0, (LPARAM)&was);
+    SendMessageW(txbox_, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(txbox_, nullptr, FALSE);
+    if (same) unsent_ = text(txbox_);
+}
 // The typing box gives its letters one at a time, so that a mistake can be corrected until it is sent. What went out turns grey.
 void App::feed_typed() {
+    upper_typed();
     if (!engine.sending()) return;
     GETTEXTLENGTHEX q{GTL_NUMCHARS | GTL_PRECISE, 1200};
     const size_t n = (size_t)SendMessageW(txbox_, EM_GETTEXTLENGTHEX, (WPARAM)&q, 0);
@@ -1137,6 +1283,7 @@ bool App::pre_translate(MSG& m) {
         if (r.cpMin == r.cpMax) clicked_word(m.lParam);
         return false;
     }
+    if (m.message == WM_CHAR && m.hwnd == txbox_ && !psk() && m.wParam >= 'a' && m.wParam <= 'z') m.wParam -= 'a' - 'A';
     if (m.message != WM_KEYDOWN && m.message != WM_SYSKEYDOWN) return false;
     const int vk = (int)m.wParam;
     const bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0;
@@ -1160,6 +1307,8 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         for (int i = 0; i < MACROS; i++) if ((HWND)((NMHDR*)lp)->idFrom == macro_[i]) { tip_ = u::W(preview(i)); ((NMTTDISPINFOW*)lp)->lpszText = tip_.data(); return 0; }
         if (auto it = hints_.find((HWND)((NMHDR*)lp)->idFrom); it != hints_.end()) { tip_ = u::W(it->second); ((NMTTDISPINFOW*)lp)->lpszText = tip_.data(); return 0; }
     }
+    if (msg == WM_DRAWITEM && draw_symbol((DRAWITEMSTRUCT*)lp)) return TRUE;
+    if (msg == WM_CONTEXTMENU && (HWND)wp == play_btn_) { choose_recording(); return 0; }
     if (msg == WM_ENDSESSION && wp) {                        // Windows closes: off the air, and the radio gets its own power back
         engine.stop_send();
         engine.wait_sent();

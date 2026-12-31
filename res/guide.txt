@@ -31,7 +31,9 @@ OpenRTTY {VERSION} receives and sends **RTTY** and **PSK31** with your radio and
 @RTTY / PSK31 | The mode OpenRTTY receives and sends now. Click it to change to the other one (Ctrl+M).
 @Auto | OpenRTTY changes between RTTY and PSK31 by itself. See the topic about it.
 @Sound | The level that comes in. Green is right, yellow is almost nothing, red is too much.
-@Copy all text, Clear, Record | Copies all received text, empties the window, and records the sound of the radio.
+@Copy all text, Clear | Copies all received text, and empties the window.
+@Red dot | **Record**: saves the sound of the radio. While it records, the button is a square; click it to stop.
+@Green arrow | **Play Back**: plays the last recording and reads it. While it plays, the button is a square; click it to stop. Right-click to choose a recording.
 ## The dials
 ![dials|The five dials]
 Turn a dial with the mouse in a circle, with the mouse wheel, or with the arrow keys. What each one does is in the chapter Sound levels.
@@ -66,11 +68,22 @@ A click on a signal of the other mode changes to that mode at once.
 - Turn the noise reduction, the noise blanker and the automatic notch of the radio off. Each of them can take the signal for noise.
 - The Squelch dial is too high: see there.
 # Record what the radio hears
-Press **Record**, to the right of Clear. The button then shows **Stop** and the time. Press it again to end. The recording goes on when you change the mode, the frequency or the settings.
+Press the **red dot**, to the right of Clear. The button then shows a **square** and the time. Press it again to end. The recording goes on when you change the mode, the frequency or the settings.
 Each recording is a WAV file with the date, the time in UTC and the frequency in its name. **File > Open the recordings folder** shows them.
-- What is recorded is the sound as it comes from the radio, before the Input gain of OpenRTTY, the squelch and the filters. So a recording can be decoded again later.
+- What is recorded is the sound as it comes from the radio, before the Input gain of OpenRTTY, the squelch and the filters. So a recording can be read again later.
 - One hour takes about 86 MB. OpenRTTY never deletes a recording.
 - While you send, the recording has what the radio gives back then, often silence.
+# Play back a recording
+The **green arrow** beside the red dot plays recordings.
+![play|A recording is played and read. The square stops it.]
+- **Left click**: the last recording. The arrow becomes a **square** with the time; click it to stop.
+- **Right click**: choose which one. **File > Play back a recording** does the same. WAV files of other programs, such as those of an Icom radio, can be played, too (16 bits).
+You hear it on the computer's speakers, never on the radio, as loud as the **Speakers** dial says, or half loud when that is at 0. And OpenRTTY **reads it**, as if it came from the radio: the text, the dark picture and the scope show the recording. It looks for the signal by itself, and with Auto on it changes between RTTY and PSK31. Click another signal to read that one, play it again with another Squelch, or try Reverse.
+- Two gray lines in the text show where the recording begins and ends. The lamp at the left says **PLAY**.
+- The radio is not heard or read meanwhile. A recording that is being made goes on.
+- You cannot send while a recording plays. Stop it first.
+- At the end OpenRTTY goes back to the mode and the place where it listened before.
+!note | A contact that you log while a recording plays gets the present time and the present frequency of the radio. Correct them with **Edit**.
 
 = Sound levels
 # Input: the sound from the radio
@@ -116,7 +129,7 @@ The **Speakers** dial plays what the radio hears on the output that Windows uses
 4. Set the USB input level of the radio in the middle. At an Icom it is **USB MOD Level**, 30 to 50 %.
 5. Choose the mode in OpenRTTY: RTTY or PSK31. Each keeps its own output level.
 6. Open **Settings > Sound** and press **Test on the air**. The radio transmits for up to 45 seconds. In PSK31 this is the idle signal, which shows the full strength.
-7. Show the ALC meter on the radio. Move **Sending level** down until the ALC does not move, then up in small steps. **RTTY:** stop where it just begins to move. **PSK31:** stop a little before that.
+7. Show the ALC meter on the radio. Turn the **Sending level** dial down until the ALC does not move, then up in small steps. **RTTY:** stop where it just begins to move. **PSK31:** stop a little before that.
 8. Look at the power meter. PSK31 shows about half of the set power on an average meter, because the strength changes. That is right. Do not turn the level up to make it more.
 9. Press **Stop the test**, then **Save**.
 The **Output** dial on the main window is the same level. You can turn it at any time, also while you send.
@@ -150,6 +163,7 @@ There are four sets: Everyday, Contest: run (you call CQ), Contest: S&P (search 
 **Esc** stops at once.
 # Typing
 Type in the white box. Press **Ctrl+T** and your text goes out, letter by letter, while you go on typing. What went out turns gray; the rest can still be changed. Press Ctrl+T again and the program receives when all is sent.
+In **RTTY** what you type or paste turns into capital letters at once, because RTTY has no others. In **PSK31** it stays as you type it.
 In RTTY only capital letters, figures and - $ ! & # ' ( ) " / : ; ? , . exist. PSK31 has capital and small letters and all signs of the keyboard. Letters with accents are not sent.
 One transmission stops by itself after 5 minutes. The limit is in **Settings > Keying**.
 # Power

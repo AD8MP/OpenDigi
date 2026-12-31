@@ -36,10 +36,15 @@ public:
     double find(double about, double shift, double reach);     // the middle of a signal
     void input_gain(double g) { gain_ = g; }                  // 0 to 1, after what Windows does
     void speaker(double volume, bool squelched) { spk_ = volume; spk_sq_ = squelched; }   // 0 to 1: what the radio hears, on the speakers
+    // A recording in place of the radio: the decoders, the picture and the level see only what feed() brings, and the speakers leave the radio out
+    void play(bool on) { std::lock_guard<std::mutex> g(mx_); play_ = on; if (on) fed_.clear(); past_.clear(); }
+    void feed(const int16_t* p, size_t n) { std::lock_guard<std::mutex> g(mx_); if (fed_.size() < 120000) fed_.insert(fed_.end(), p, p + n); }   // 12000 a second
+    double find_sure(double about);                          // a signal of the present mode that really decodes, anywhere; 0: none
     Str speaker_problem();
     // the sound of the radio in a WAV file, as it comes in, without the Input dial
     void record(const Str& path, const Str& about);           // throws
     Str record_end();                                         // the file, or "" when there was none
+    Str record_path() { std::lock_guard<std::mutex> g(mx_); return wav_ ? wav_->path() : Str(); }
     bool recording() const { return recording_; }
     double recorded() const { return recorded_; }             // seconds
     Str record_problem();                                     // once: it stopped by itself
@@ -72,7 +77,7 @@ private:
     std::mutex mx_;
     std::atomic<bool> stop_rx_{false}, afc_{true}, retune_{false}, replay_{false}, receiving_{false};
     std::atomic<double> squelch_{0.6}, level_{0}, quality_{0}, send_level_{50}, gain_{1}, spk_{0};
-    std::atomic<bool> spk_sq_{false}, psk_{false}, watch_{false}, recording_{false};
+    std::atomic<bool> spk_sq_{false}, play_{false}, psk_{false}, watch_{false}, recording_{false};
     std::atomic<double> recorded_{0};
     std::unique_ptr<WavFile> wav_;
     Str wav_problem_;
@@ -85,6 +90,7 @@ private:
     std::vector<std::vector<float>> rows_;
     std::vector<rtty::Decoder::Cross> cross_;
     std::unique_ptr<rtty::Spectrum> spec_;
+    std::vector<int16_t> fed_;
     Str spk_problem_, rx_problem_, tx_problem_, note_, sent_;
     std::atomic<bool> note_bad_{false};
     std::deque<char> queue_;

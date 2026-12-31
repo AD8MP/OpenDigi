@@ -6,6 +6,7 @@
 #include "dial.h"
 #include "presets.h"
 #include "engine.h"
+#include "player.h"
 #include "callbook.h"
 #include "lookup.h"
 #include "macros.h"
@@ -94,6 +95,17 @@ private:
     Str record_folder();
     void toggle_record();
     void show_record();
+    void play_back();                                        // the last recording, or stops
+    void choose_recording();
+    void play_file(const Str& path);
+    bool draw_symbol(DRAWITEMSTRUCT* d);                     // on the buttons Record and Play Back
+    void upper_typed();                                      // RTTY has only capital letters
+    void play_end();
+    void play_look();
+    Player player_;
+    struct Before { bool on = false, psk = false, moved = false; double middle = 0; } before_;   // where it listened when the playing began
+    double played_look_ = 0, played_heard_ = 0, drop_until_ = 0;
+    HWND play_btn_ = nullptr;
     void hint_on(HWND h, const Str& t);                      // shown when the mouse rests there
     double hold_until_ = 0;                                  // no change of the mode by itself before this
     HWND mode_btn_ = nullptr, auto_ = nullptr, rec_btn_ = nullptr, rig_btn_ = nullptr;

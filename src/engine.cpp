@@ -54,6 +54,11 @@ Engine::Other Engine::what(double hz) {
     const auto f = psk::find(past(4), *spec_, hz, 45);
     return {true, f.hz};
 }
+double Engine::find_sure(double about) {
+    std::lock_guard<std::mutex> g(mx_);
+    if (!spec_ || past_.size() < (size_t)rtty::Decoder::RATE * 4) return 0;
+    return (psk_ ? psk::find(past(4), *spec_, about, 3000) : rtty::find_sure(past(4), *spec_, modem_, about, 3000)).hz;
+}
 Engine::Other Engine::find_other(double about, double reach) {
     std::lock_guard<std::mutex> g(mx_);
     if (!spec_) return {};
@@ -85,9 +90,11 @@ void Engine::hear(Settings s, Str id) {
     const int RATE = rtty::Decoder::RATE;
     while (!stop_rx_) {
         try {
-            snd::Recorder in(device(true, id), RATE, 50, 120);   // 6 seconds: nothing is lost while the computer is busy
+            std::unique_ptr<snd::Recorder> in;                   // 6 seconds: nothing is lost while the computer is busy
+            try { in = std::make_unique<snd::Recorder>(device(true, id), RATE, 50, 120); }
+            catch (std::exception&) { if (!play_) throw; }       // a recording can be read without the radio
             Tones t;
-            { std::lock_guard<std::mutex> g(mx_); rx_problem_.clear(); t = want_; retune_ = false; spec_ = std::make_unique<rtty::Spectrum>(); past_.clear(); modem_ = modem_settings(s); }
+            { std::lock_guard<std::mutex> g(mx_); if (in) rx_problem_.clear(); t = want_; retune_ = false; spec_ = std::make_unique<rtty::Spectrum>(); past_.clear(); modem_ = modem_settings(s); }
             rtty::Decoder d(modem_settings(s), t.mark, t.space);
             psk::Decoder p(t.middle());
             psk::Watch watch;
@@ -98,9 +105,21 @@ void Engine::hear(Settings s, Str id) {
             bool muted = false, again = false;
             while (!stop_rx_) {
                 int peak = 0;
-                in.take(got, peak);
+                const bool playing = play_;
+                if (in) in->take(got, peak);
+                else if (!playing) break;
                 if (got.size() > (size_t)RATE * 20) got.erase(got.begin(), got.end() - RATE);   // the computer slept. A shorter delay is made good: decoding is much faster than the sound
-                in.lost = false;
+                if (in) in->lost = false;
+                if (recording_ && !got.empty()) {
+                    std::lock_guard<std::mutex> g(mx_);
+                    if (wav_) try { wav_->put(got.data(), got.size()); recorded_ = wav_->seconds(); }
+                    catch (std::exception& e) { wav_problem_ = e.what(); wav_.reset(); recording_ = false; }
+                }
+                if (playing) {
+                    { std::lock_guard<std::mutex> g(mx_); got.assign(fed_.begin(), fed_.end()); fed_.clear(); }
+                    peak = 0;
+                    for (int v : got) peak = std::max(peak, std::abs(v));
+                }
                 if (retune_.exchange(false)) { { std::lock_guard<std::mutex> g(mx_); t = want_; } d.tune(t.mark, t.space); p.tune(t.middle()); watch.reset(u::mono_seconds()); again = replay_.exchange(false) && !sending_; }
                 const bool psk31 = psk_;
                 d.afc = p.afc = afc_;
@@ -111,11 +130,6 @@ void Engine::hear(Settings s, Str id) {
                 level_ = std::max(gain * peak / 32768.0, level_ * 0.85);
                 f.resize(got.size());
                 for (size_t i = 0; i < f.size(); i++) f[i] = (float)(gain * got[i] / 32768.0);
-                if (recording_) {
-                    std::lock_guard<std::mutex> g(mx_);
-                    if (wav_) try { wav_->put(got.data(), got.size()); recorded_ = wav_->seconds(); }
-                    catch (std::exception& e) { wav_problem_ = e.what(); wav_.reset(); recording_ = false; }
-                }
                 heard.swap(got);
                 got.clear();
                 if (sending_) muted = true;                          // our own signal is not decoded, but it is seen
@@ -124,7 +138,7 @@ void Engine::hear(Settings s, Str id) {
                     if (psk31) p.feed(f.data(), f.size());
                     else d.feed(f.data(), f.size());
                 }
-                const Str quiet = speaker.play(heard, spk_, !sending_ && (!spk_sq_ || (psk31 ? p.receiving() : d.receiving())));   // not our own signal
+                const Str quiet = speaker.play(heard, spk_, !sending_ && !playing && (!spk_sq_ || (psk31 ? p.receiving() : d.receiving())));   // not our own signal
                 std::lock_guard<std::mutex> g(mx_);
                 spk_problem_ = quiet;
                 spec_->feed(f.data(), f.size());
