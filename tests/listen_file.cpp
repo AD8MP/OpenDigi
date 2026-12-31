@@ -3,6 +3,8 @@
 //   g++ -std=c++17 -O2 -Isrc tests/listen_file.cpp src/psk.cpp src/modem.cpp -o listen_file
 //   listen_file recording.wav [mark tone of the first RTTY signal, 2125] [L or U, the sideband] [from s] [to s]
 #include "psk.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -26,7 +28,15 @@ int main(int argc, char** argv) {
     const int R = rtty::Decoder::RATE;
     const double mark = argc > 2 ? atof(argv[2]) : 2125, side = argc > 3 && argv[3][0] == 'U' ? -1 : 1, from = argc > 4 ? atof(argv[4]) : 0, to = argc > 5 ? atof(argv[5]) : 1e9;
     std::vector<float> x;
-    for (double t = from * rate; t + 1 < (double)in.size() && t < to * rate; t += (double)rate / R) { const size_t i = (size_t)t; x.push_back(in[i] + (float)(t - (double)i) * (in[i + 1] - in[i])); }
+    const double cut = std::min(1.0, (double)R / rate);      // a windowed sinc: straight lines between the samples leave mirror images
+    for (double t = from * rate; t + 1 < (double)in.size() && t < to * rate; t += (double)rate / R) {
+        double v = 0;
+        for (long k = std::max(0L, (long)t - 31); k <= std::min((long)in.size() - 1, (long)t + 32); k++) {
+            const double u = 3.14159265358979 * (t - (double)k);
+            v += in[(size_t)k] * (std::fabs(u) < 1e-9 ? cut : std::sin(u * cut) / u) * (0.5 + 0.5 * std::cos(u / 33));
+        }
+        x.push_back((float)v);
+    }
     rtty::Settings s;
     rtty::Decoder r(s, mark, mark + side * s.shift);
     psk::Decoder p(1500);
