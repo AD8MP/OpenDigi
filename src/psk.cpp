@@ -1,4 +1,3 @@
-#include <cstdlib>
 #include "psk.h"
 #include <algorithm>
 #include <cmath>
@@ -6,7 +5,7 @@
 #include <cstring>
 
 namespace psk {
-static const double LEAST = getenv("LEAST") ? atof(getenv("LEAST")) : 0;
+static const double LEAST = 0.45;                            // the automatic squelch: letters read in a fade must be at least so clear
 static const double PI = 3.14159265358979323846;
 static const double CUT = 23, KEEP = 0.5;                    // Hz of the narrow filter; how much the symbols before count. Both tried out in noise and fading
 
