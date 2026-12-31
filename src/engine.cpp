@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "report.h"
 #include "shared/sound.h"
 #include "speaker.h"
 #include <algorithm>
@@ -98,11 +99,13 @@ void Engine::hear(Settings s, Str id) {
             rtty::Decoder d(modem_settings(s), t.mark, t.space);
             psk::Decoder p(t.middle());
             psk::Watch watch;
+            Reporter reporter;
+            auto clean = std::make_unique<rtty::Spectrum>();      // without our own signal: for the strength of the others
             watch.reset(u::mono_seconds());
             snd::Samples got, heard;
             Speaker speaker(RATE, id, u::get(s, "sound_out"));
             std::vector<float> f;
-            bool muted = false, again = false;
+            bool muted = false, again = false, played = false, was_psk = psk_;
             while (!stop_rx_) {
                 int peak = 0;
                 const bool playing = play_;
@@ -120,8 +123,11 @@ void Engine::hear(Settings s, Str id) {
                     peak = 0;
                     for (int v : got) peak = std::max(peak, std::abs(v));
                 }
-                if (retune_.exchange(false)) { { std::lock_guard<std::mutex> g(mx_); t = want_; } d.tune(t.mark, t.space); p.tune(t.middle()); watch.reset(u::mono_seconds()); again = replay_.exchange(false) && !sending_; }
+                if (retune_.exchange(false)) { { std::lock_guard<std::mutex> g(mx_); t = want_; } d.tune(t.mark, t.space); p.tune(t.middle()); reporter.reset(); watch.reset(u::mono_seconds()); again = replay_.exchange(false) && !sending_; }
                 const bool psk31 = psk_;
+                if (playing != played || psk31 != was_psk) reporter.reset();
+                played = playing;
+                was_psk = psk31;
                 d.afc = p.afc = afc_;
                 d.squelch = p.squelch = squelch_;
                 d.automatic = p.automatic = auto_squelch_;
@@ -135,9 +141,11 @@ void Engine::hear(Settings s, Str id) {
                 got.clear();
                 if (sending_) muted = true;                          // our own signal is not decoded, but it is seen
                 else {
-                    if (muted) { d.tune(d.mark(), d.space()); p.tune(p.middle()); muted = false; }
+                    if (muted) { *clean = rtty::Spectrum(); d.tune(d.mark(), d.space()); p.tune(p.middle()); muted = false; }
                     if (psk31) p.feed(f.data(), f.size());
                     else d.feed(f.data(), f.size());
+                    clean->feed(f.data(), f.size());
+                    clean->rows.clear();
                 }
                 const Str quiet = speaker.play(heard, spk_, !sending_ && !playing && (!spk_sq_ || (psk31 ? p.receiving() : d.receiving())));   // not our own signal
                 std::lock_guard<std::mutex> g(mx_);
@@ -151,7 +159,13 @@ void Engine::hear(Settings s, Str id) {
                 else cross_.assign(d.cross.begin(), d.cross.end());
                 if (!retune_) now_ = psk31 ? Tones{p.middle(), p.middle()} : Tones{d.mark(), d.space()};
                 quality_ = psk31 ? p.quality() : d.quality();
-                rtty_signal_ = !psk31 && !sending_ && d.receiving() && level_ > 0.003 ? Rtty{true, spec_->over_noise(d.mark(), d.space()), d.balance()} : Rtty{};
+                if (!sending_) {
+                    const double seconds = (double)f.size() / RATE;
+                    if (psk31) reporter.feed(p, clean->over_noise(p.middle()), seconds);
+                    else reporter.feed(d, clean->over_noise(d.mark(), d.space()), seconds);
+                }
+                report_ = reporter.report();
+                rtty_signal_ = !psk31 && !sending_ && d.receiving() && level_ > 0.003 ? Rtty{true, clean->over_noise(d.mark(), d.space()), d.balance()} : Rtty{};
                 psk_signal_ = psk31 && !sending_ ? Psk{p.receiving() && level_ > 0.003, p.spread(), p.imd()} : Psk{};
                 receiving_ = (psk31 ? p.receiving() : d.receiving()) && !sending_;
                 // the last seconds, and the other mode in them

@@ -39,6 +39,7 @@ public:
     struct Imd { double db = 0; bool below = false; };     // the third order products beside an idle signal; below: weaker than that, they are lost in the noise
     std::optional<Imd> imd() const { return imd_; }        // of the last time the station idled for 1.6 seconds
     double reversals() const { return turns_; }            // how many of the last symbols were a reversal: 0 is a plain carrier, 1 is idle
+    const rtty::Tally& tally() const { return tally_; }
     double beat() const { return std::abs(clock_); }       // how much the height beats with the symbols: none for a steady tone or another mode
     bool afc = true;
     bool automatic = false;                                // the squelch looks after itself, see rtty::Proof
@@ -76,6 +77,7 @@ private:
     int idle_ = 0;                                         // reversals in a row
     void read(C z);
     void print();
+    rtty::Tally tally_;
     std::deque<std::pair<long, rtty::Heard>> waiting_;     // for the proof
     rtty::Proof proof_{0.25, 14};
     bool open_ = false;

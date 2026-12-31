@@ -70,6 +70,10 @@ private:
     void squelch_turned(bool done);
     void squelch_auto(bool on);
     void show_squelch();
+    void show_report();                                      // RST Sent, as measured
+    Str rst_set_ = "599";                                    // what was put there; anything else was typed
+    Str rst_call_;                                           // for whom
+    bool rst_sent_ = false;                                  // it went out in a message: it stays as it is
     void output_turned(int v, bool done);
     void input_turned(int v, bool done);
     void keep_dials(const Settings& v);                      // saved once they stand still

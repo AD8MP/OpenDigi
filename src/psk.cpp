@@ -245,6 +245,7 @@ void Decoder::print() {
         std::vector<Way> keep;                               // the others do not count any more
         for (auto& w : ways_) if (!w.text.empty() && w.text[0].c == l.c && std::labs(w.text[0].at - l.at) <= 1) { w.text.erase(w.text.begin()); keep.push_back(std::move(w)); }
         ways_ = std::move(keep);
+        tally_.add(!l.weak && quality_ >= 0.6, (double)now_, 3 * BAUD);
         if (l.weak) continue;
         if (!automatic && good_at_ < l.at) continue;                       // the squelch: no good signal, neither then nor in the half second since. So a short fade does not cut letters off
         rtty::Heard h;

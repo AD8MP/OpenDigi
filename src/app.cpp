@@ -302,11 +302,11 @@ void App::toggle_record() {
         return;
     }
     const double f = dial_mhz();
-    const Str mode = rig_.connected ? rig_.mode : "", name = "OpenRTTY_" + u::utc_str("%Y%m%d_%H%M%S") + "Z" + (f > 0 ? u::fmt("_%.3fMHz", f) : Str()) + ".wav";
+    const Str mode = rig_.connected ? rig_.mode : "", name = "OpenRTTY_" + u::utc_str("%Y%m%d_%H%M%S") + "Z" + (f > 0 ? u::fmt("_%.6fMHz", f) : Str()) + ".wav";
     try {
         if (!engine.listen_problem().empty()) throw std::runtime_error("There is no sound to record. " + engine.listen_problem());
         if (!u::make_dirs(record_folder())) throw std::runtime_error("The folder cannot be made: " + record_folder());
-        engine.record(u::path_join(record_folder(), name), "OpenRTTY recording" + (f > 0 ? u::fmt("  %.5f MHz ", f) + mode : Str()) + u::utc_str("  RX %Y-%m-%d %H:%M:%S UTC"));
+        engine.record(u::path_join(record_folder(), name), "OpenRTTY recording" + (f > 0 ? u::fmt("  %.6f MHz ", f) + mode : Str()) + u::utc_str("  RX %Y-%m-%d %H:%M:%S UTC"));
         status("Recording the sound of the radio: " + name);
     } catch (std::exception& e) { status(e.what(), true); }
     show_record();
@@ -861,6 +861,17 @@ void App::save_dials(int ms) {
     });
 }
 void App::receive_options() { engine.options(store.on("afc"), 0.45 + 0.4 * sq_dial_.value() / 100.0, store.on("squelch_auto")); }
+void App::show_report() {
+    HWND box = fld_["rst_sent"];
+    if (rst_sent_ || !contest().key.empty() || before_.on || engine.sending() || GetFocus() == box || SendMessageW(box, EM_GETMODIFY, 0, 0) || u::trim(text(box)) != rst_set_) return;   // typed by hand: it stays
+    const Str call = u::upper(u::trim(text(fld_["call"])));
+    Str t = store.on("rst_auto") && !call.empty() ? engine.report() : Str();
+    if (t.empty()) t = store.on("rst_auto") && !call.empty() && call == rst_call_ ? rst_set_ : Str("599");   // still the same station: what was measured stays
+    rst_call_ = call;
+    if (t == rst_set_) return;
+    rst_set_ = t;
+    set_text(box, t);
+}
 void App::show_squelch() {
     sq_dial_.rest(store.on("squelch_auto"));
     set_text(sq_lbl_, "Squelch\n" + (store.on("squelch_auto") ? Str("Auto") : std::to_string(sq_dial_.value()) + " %"));
@@ -925,10 +936,11 @@ void App::slow_tick() {
     else { set_text(lamp_, " NO RIG "); color(lamp_, RGB(255, 255, 255), RGB(0xe5, 0x73, 0x73)); }
     const double dial = dial_mhz();
     if (now.connected) {
-        set_text(rig_lbl_, "Radio " + u::fmt("%.5f", now.mhz) + " MHz  " + now.mode + (now.error.empty() ? "" : "    " + now.error));
-        if (GetFocus() != fld_["freq"]) set_text(fld_["freq"], u::fmt("%.5f", dial));
+        set_text(rig_lbl_, "Radio " + u::fmt("%.6f", now.mhz) + " MHz  " + now.mode + (now.error.empty() ? "" : "    " + now.error));
+        if (GetFocus() != fld_["freq"]) set_text(fld_["freq"], u::fmt("%.6f", dial));
     } else set_text(rig_lbl_, !now.on ? "No radio control: Freq is what you type" : now.error.empty() ? "Connecting to the radio..." : now.error);
 
+    show_report();
     const Tones t = engine.heard_tones();
     engine.watch(may_switch());
     if (const Str p = engine.record_problem(); !p.empty()) status(p, true);
@@ -1170,6 +1182,7 @@ void App::press(int i) {
     if (u::icontains(m.text, "{CALL}") && u::trim(text(fld_["call"])).empty()) { status("Enter a callsign first.", true); SetFocus(fld_["call"]); return; }
     bool log, clear;
     const Str t = expand(m.text, log, clear);
+    if (u::icontains(m.text, "{RST}")) rst_sent_ = true;
     const bool words = !u::trim(t).empty();
     if (words && !store.on("fkeys_send") && !typing_) {    // only written: Ctrl+T sends it
         if (log && !log_contact()) return;
@@ -1194,6 +1207,8 @@ void App::clear_form() {
     for (auto k : {"call", "name", "srx", "qth", "zone", "exch", "grid", "comment"}) set_text(fld_[k], "");
     for (auto k : {"rst_sent", "rst_rcvd"}) set_text(fld_[k], contest().rst ? "599" : "");
     for (auto k : {"rst_sent", "rst_rcvd"}) enable(fld_[k], contest().rst);
+    rst_set_ = "599";
+    rst_sent_ = false;
     time_on_.clear();
     last_call_.clear();
     forget_station();

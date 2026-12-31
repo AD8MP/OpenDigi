@@ -274,6 +274,7 @@ void Decoder::print() {
                 quality_ += (l.clear - quality_) * 0.25;
                 if (afc && l.clear > 0.72 && (automatic ? open_ || quality_ > 0.62 : quality_ > std::max(0.62, squelch)) && l.turned) drift_ = std::clamp(drift_ + std::clamp(l.turn, -20.0, 20.0) * 0.08, -60.0, 60.0);
                 weigh(l);
+                tally_.add(l.clear >= 0.5, l.at, 3.0 * RATE / THIN);
                 if (automatic) prove(l);
                 else emit(l.code, l.clear);
             }
@@ -394,6 +395,18 @@ double Spectrum::find(double about, double shift, double reach) const {
         if (std::min(lo, hi) > 4 * noise && v > most) { most = v; best = f; }
     }
     return best;
+}
+double Spectrum::over_noise(double at) const {
+    auto line = [](double hz) { return std::clamp((int)std::lround(hz / HZ), 0, LINES - 1); };
+    double noise = 1e9, all = 0;
+    for (double from : {-170.0, -110.0, 60.0, 120.0}) {      // the quietest place beside it: on a full band the others are stations
+        std::vector<float> v(average_.begin() + line(at + from), average_.begin() + line(at + from + 50) + 1);
+        std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+        noise = std::min(noise, (double)v[v.size() / 2]);
+    }
+    noise += 1e-14;
+    for (int k = line(at - 30); k <= line(at + 30); k++) all += average_[k] - noise;
+    return 10 * std::log10(std::max(all, noise * 0.1) / (noise * 2500 / HZ));
 }
 double Spectrum::over_noise(double mark, double space) const {
     const double lo = std::min(mark, space), hi = std::max(mark, space);

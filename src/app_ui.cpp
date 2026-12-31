@@ -14,7 +14,7 @@ static const std::vector<Choice> SPEEDS = {{300, "45.45 baud (the usual one)", "
 static const std::vector<Choice> SHIFTS = {{310, "170 Hz (the usual one)", "170"}, {311, "200 Hz", "200"}, {312, "425 Hz", "425"}, {313, "450 Hz", "450"}, {314, "850 Hz", "850"}};
 static const std::vector<Choice> TICKS = {{320, "Automatic frequency control (AFC)", "afc"}, {321, "Reverse (mark and space the other way round)", "reverse"},
     {322, "Send where I sent before (lock TX)", "tx_lock"}, {323, "Letters again after a space, receiving (USOS)", "usos_rx"}, {324, "Letters again after a space, sending", "usos_tx"},
-    {325, "Idle signals while I think (diddle)", "diddle"}, {326, "European figures (ITA2)", "ita2"}};
+    {325, "Idle signals while I think (diddle)", "diddle"}, {326, "European figures (ITA2)", "ita2"}, {327, "The report I send (RST, RSQ) by itself, as measured", "rst_auto"}};
 struct Place { int id; const char* text; double dial; };
 // the usual part of each band; the radio is set to this
 static const std::vector<Place> PLACES = {{400, "80 m    3.585", 3.585}, {401, "40 m    7.045", 7.045}, {402, "40 m    7.085", 7.085}, {403, "30 m    10.142", 10.142}, {404, "20 m    14.085", 14.085},
@@ -390,7 +390,7 @@ void App::build_ui() {
     rp->add(count_, 0, 6, S(230), bh, E_);
 
     log_.attach(this, listview());
-    log_.columns({"Date", "UTC", "Call", "Band", "Mode", "Freq", "Sent", "Rcvd", "Exch sent", "Exch rcvd", "Name", "St", "Contest", "OpenLogBook"}, {84, 50, 100, 50, 60, 84, 50, 50, 100, 100, 90, 40, 110, 130});
+    log_.columns({"Date", "UTC", "Call", "Band", "Mode", "Freq", "Sent", "Rcvd", "Exch sent", "Exch rcvd", "Name", "St", "Contest", "OpenLogBook"}, {84, 50, 100, 50, 60, 90, 50, 50, 100, 100, 90, 40, 110, 130});
     log_.on_dblclick = [this]() { edit_contact(); };
     log_.on_key = [this](int vk) { if (vk == VK_DELETE) delete_contacts(); };
     root.add(log_.hwnd, 2, 0, S(800), S(90), NSEW);

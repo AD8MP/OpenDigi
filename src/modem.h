@@ -66,6 +66,19 @@ struct Proof {
     }
     void reset() { sum = start = from = gap = back = 0; last = -1e9; }
 };
+// Of the letters that came in: the clear ones, and those that were read in a fade or left out. What comes after the end does not count
+struct Tally {
+    double clear = 0, doubtful = 0;
+    void add(bool good, double now, double fade) {
+        if (!good) { open++; return; }
+        if (now - last < fade) doubtful += open;
+        open = 0;
+        clear++;
+        last = now;
+    }
+private:
+    double open = 0, last = -1e9;
+};
 class Decoder {
 public:
     static constexpr int RATE = 12000;
@@ -77,6 +90,7 @@ public:
     double space() const { return space_ + drift_; }
     double quality() const { return quality_; }            // about 0.45 for noise, near 1 for a clean signal
     bool receiving() const { return open_; }
+    const Tally& tally() const { return tally_; }
     double balance() const;                                // dB: how much stronger the mark is than the space, over the last letters
     int reader() const { return used_; }                   // which of the readers prints now, for the tests
     bool afc = true;
@@ -119,6 +133,7 @@ private:
     std::deque<C> bm_, bs_;
     Tone tm_, ts_;
     double heard_[2][2] = {};                              // the power of the mark (0) and the space (1), when it is there (0) and when not (1)
+    Tally tally_;
     double both_ = 0;                                      // the usual level of the two together
     std::deque<std::pair<C, C>> tones_;                    // the two tones as they came, one for each Bit
     Reader readers_[WAYS];
@@ -154,6 +169,7 @@ public:
     // the pair of tones nearest to `about` (their middle), within `reach` Hz. 0: none
     double find(double about, double shift, double reach) const;
     double over_noise(double mark, double space) const;    // dB: a signal of two tones against the noise beside it, in 2500 Hz as everybody counts it
+    double over_noise(double at) const;                    // the same for one narrow signal
     std::vector<double> humps(double width, double from, double to) const;   // the middles of signals about so wide, or narrower
 private:
     int hop_, since_ = 0;

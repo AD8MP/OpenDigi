@@ -1,5 +1,5 @@
 // Tests of the PSK31 modem, on any system: g++ -std=c++17 -O2 tests/psk_test.cpp src/psk.cpp src/modem.cpp -o psk_test && ./psk_test
-#include "../src/psk.h"
+#include "../src/report.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -176,6 +176,53 @@ int main() {
         }
         check(false_psk < 3 && !false_rtty,   // the engine wants to see it twice
               "noise, carriers, Morse and FT8 taken for PSK31: " + std::to_string(false_psk) + ", for RTTY: " + std::to_string(false_rtty) + " of 400");
+    }
+    {   // the report by itself
+        auto report = [](const Sound& v, double squelch, double seconds_after, bool rtty) {
+            psk::Decoder p(1500);
+            rtty::Decoder d({}, 1500, 1330);
+            p.squelch = d.squelch = squelch;
+            rtty::Spectrum s;
+            Reporter r;
+            Sound all = v;
+            Sound quiet((size_t)(12000 * seconds_after), 0);
+            noise(quiet, 20, 77);
+            all.insert(all.end(), quiet.begin(), quiet.end());
+            for (size_t i = 0; i + 600 <= all.size(); i += 600) {
+                s.feed(&all[i], 600);
+                if (rtty) { d.feed(&all[i], 600); r.feed(d, s.over_noise(d.mark(), d.space()), 0.05); }
+                else { p.feed(&all[i], 600); r.feed(p, s.over_noise(p.middle()), 0.05); }
+            }
+            return r.report();
+        };
+        for (auto [db, want] : std::vector<std::pair<double, std::string>>{{20, "599"}, {5, "579"}, {-3, "559"}, {-10, "539"}}) {
+            Sound v = psk31(TEXT, 1500);
+            noise(v, db, 5);
+            const auto got = report(v, 0.65, 0, false);
+            check(got == want, "RSQ of a PSK31 station " + std::to_string((int)db) + " dB over the noise: " + got);
+        }
+        for (auto [db, want] : std::vector<std::pair<double, std::string>>{{20, "599"}, {10, "589"}, {0, "559"}}) {
+            Sound v = rtty45("CQ CQ DE W1XYZ W1XYZ THE QUICK BROWN FOX 599 001 CQ CQ DE W1XYZ", 1500, 1330);
+            noise(v, db, 5);
+            for (double squelch : {0.65, 0.0}) { const auto got = report(v, squelch, 0, true); check(got == want, "RST of an RTTY station " + std::to_string((int)db) + " dB over the noise: " + got); }
+        }
+        {   // bent by too much sound: idles, then sends
+            Modulator m(12000, 1500);
+            Sound v;
+            m.start(v, 5);
+            for (char c : TEXT) m.put((unsigned char)c, v);
+            m.finish(v);
+            for (auto& x : v) x -= 0.6f * x * x * x;
+            noise(v, 25, 2);
+            const auto got = report(v, 0.65, 0, false);
+            check(got == "597" || got == "595", "RSQ of a PSK31 station with too much sound: " + got);
+        }
+        for (bool rtty : {false, true}) for (double squelch : {0.65, 0.0}) {
+            Sound v = rtty ? rtty45("CQ CQ DE W1XYZ W1XYZ THE QUICK BROWN FOX 599 001", 1500, 1330) : psk31(TEXT, 1500);
+            noise(v, 20, 6);
+            const auto soon = report(v, squelch, 20, rtty), late = report(v, squelch, 75, rtty), none = report({}, squelch, 60, rtty);
+            check(soon == "599" && late.empty() && none.empty(), std::string(rtty ? "RST" : "RSQ") + ": stays for a while (" + soon + "), then ends (" + late + "), nothing from noise (" + none + ")");
+        }
     }
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails != 0;

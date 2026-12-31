@@ -184,6 +184,26 @@ There are four sets: Everyday, Contest: run (you call CQ), Contest: S&P (search 
 **Edit messages** changes them:
 ![messages|The set for PSK31. Small letters are faster there.]
 **Esc** stops at once.
+## Codes for your own messages
+Write a code in a message, and OpenRTTY puts the right words in its place when it goes out. A code is written in the curly brackets, all in capitals or all in small letters.
+@{CALL} | The callsign of the other station. Without one a message with this code is not sent.
+@{NAME} | The name of the other operator.
+@{RST} | The report in **RST Sent**; 599 if the box is empty.
+@{MYCALL} | Your callsign.
+@{MYNAME} | Your first name.
+@{MYQTH} | Your place.
+@{MYSTATE} | Your state or province.
+@{GRID} | Your grid square, up to 6 characters.
+@{ZONE} | Your zone.
+@{RIG} | Your radio.
+@{ANT} | Your antenna.
+@{POWER} | The power in the **Power** box.
+@{EXCH} | What you send in the contest that is chosen.
+@{NR} | Your next contest number, with three figures: 001.
+@{LOG} | Sends nothing: it logs the contact.
+@{CLEAR} | Sends nothing: it empties the boxes for the next contact.
+@\n | A new line. The n is a small one.
+Example: {CALL} DE {MYCALL} UR {RST} {RST} NAME {MYNAME} QTH {MYQTH} {CALL} DE {MYCALL} KN
 # Typing
 Type in the white box. Press **Ctrl+T** and your text goes out, letter by letter, while you go on typing. What went out turns gray; the rest can still be changed. Press Ctrl+T again and the program receives when all is sent.
 In **RTTY** what you type or paste turns into capital letters at once, because RTTY has no others. In **PSK31** it stays as you type it.
@@ -292,6 +312,13 @@ In PSK31 many give **RSQ** instead of RST: readability, strength, quality.
 @Strength 1 to 9 | How clear the line is in the picture: 9 very strong, 7 strong, 5 moderate, 3 weak, 1 hardly there.
 @Quality 1 to 9 | How clean it is: 9 one clean line. 7: one pair of false lines beside it just visible. 5: one pair easy to see. 3: several pairs. 1: a wide smear.
 RSQ 599 and RST 599 look the same, and either is understood. If somebody gives you less than 7 for quality, turn **Output** down.
+## The report by itself
+OpenRTTY measures the station you hear and writes the report in **RST Sent**, once its callsign is in the box. The messages, with {RST}, and the log take it from there. It needs about four seconds of signal.
+- **Readability**: how many of the letters came in clearly.
+- **Strength**: how far the signal is above the noise.
+- **Quality** in PSK31: the IMD, which can be measured only while the station idles for about two seconds. Without that it stays 9. In RTTY the third figure is always 9.
+A report that you type stays. Once a message with the report has gone out, it stays too, so that the log has what you sent. In contests it is always 599.
+**Modem > The report I send (RST, RSQ) by itself, as measured** turns this off; then it is 599 until you change it.
 # PSK31 problems
 @Letters are wrong though the line is strong | Input too high (red bar), noise reduction on, or fast fading. Or it is not BPSK31.
 @The line on the scope leans or turns | Not tuned. Click the line again, with AFC on.
@@ -338,7 +365,9 @@ OpenRTTY shows what the radio shows, and logs where the signal is: for RTTY the 
 - **RTTY in LSB** at the usual tones is 2125 Hz below the dial: 14.085.00 on the radio is a mark on 14.082.875, and that is logged. In USB it is above, on 14.087.295.
 - **PSK31 in USB** at 1500 Hz is above the dial: 14.070.00 on the radio is 14.071.500.
 - With **FSK**, in the radio's RTTY mode, the radio shows the mark itself.
-The band places in the Radio menu and the **Freq** box set the radio to exactly the number you see. Without radio control, put what the radio's dial shows in the Freq box. When someone gives you a frequency, click their signal in the dark picture.
+The band places in the Radio menu and the **Freq** box set the radio to exactly the number you see. Without radio control, put what the radio's dial shows in the Freq box. OpenRTTY shows and keeps all frequencies down to 1 Hz, in the log, in ADIF files and in the names of recordings. Only Cabrillo files have whole kHz: that format wants it.
+**OpenLogBook** rounds the frequency of a contact it receives to the decimal places it shows, 3 at first. To keep all of them, choose **View > Frequency > 6 decimal places** there.
+When someone gives you a frequency, click their signal in the dark picture.
 # Sources and rules
 The places come from the band plans of the ARRL and of the IARU regions 1 and 2, the RTTY frequency list of AA5AU, the PSK31 page and article of the ARRL, and the PSK31 lists at Wikipedia and several clubs, compared in December 2026. Where they differ, the topic says so.
 !warning | A band plan is a custom, not the law. Your license decides where you may send. In the USA, for example, Technicians may use RTTY and PSK31 on HF only between 28.000 and 28.300 MHz, and Generals not at the lowest 25 kHz of 80, 40, 20 and 15 m.

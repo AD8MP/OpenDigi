@@ -51,6 +51,7 @@ public:
     double level() const { return level_; }                   // loudest, 0 to 1
     double quality() const { return quality_; }
     struct Psk { bool on = false; double spread = 0; std::optional<psk::Decoder::Imd> imd; };
+    Str report() { std::lock_guard<std::mutex> g(mx_); return report_; }          // RSQ or RST of the last station heard here, or empty
     struct Rtty { bool on = false; double noise = 0, balance = 0; };               // dB
     Rtty rtty_signal() { std::lock_guard<std::mutex> g(mx_); return rtty_signal_; }
     Psk psk_signal() { std::lock_guard<std::mutex> g(mx_); return psk_signal_; }   // how clean the received PSK31 signal is; on: there is one
@@ -81,6 +82,7 @@ private:
     std::mutex mx_;
     std::atomic<bool> stop_rx_{false}, afc_{true}, retune_{false}, replay_{false}, receiving_{false};
     Psk psk_signal_;
+    Str report_;
     Rtty rtty_signal_;
     std::atomic<bool> auto_squelch_{false};
     std::atomic<double> squelch_{0.6}, level_{0}, quality_{0}, send_level_{50}, gain_{1}, spk_{0};
