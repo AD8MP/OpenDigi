@@ -148,6 +148,24 @@ static RECT frame(HWND h) {                                  // what is seen of 
     if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &a, sizeof a)) && a.right > a.left) return a;
     return r;
 }
+// The window goes away from under the mouse pointer: else a button of it is lit
+static void away(HWND h) {
+    POINT m{};
+    GetCursorPos(&m);
+    RECT r{}, desk{};
+    GetWindowRect(h, &r);
+    if (!PtInRect(&r, m)) return;
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &desk, 0);
+    const int w = r.right - r.left, t = r.bottom - r.top;
+    int x = r.left, y = r.top;
+    if (m.x + 10 + w <= desk.right) x = m.x + 10;
+    else if (m.x - 10 - w >= desk.left) x = m.x - 10 - w;
+    else if (m.y + 10 + t <= desk.bottom) y = m.y + 10;
+    else if (m.y - 10 - t >= desk.top) y = m.y - 10 - t;
+    else { printf("the mouse pointer is on %s\n", title_of(h).c_str()); return; }
+    SetWindowPos(h, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    Sleep(400);
+}
 static Pic take(HWND h) {
     RECT w{};
     GetWindowRect(h, &w);
@@ -156,6 +174,9 @@ static Pic take(HWND h) {
     HBITMAP bm = CreateCompatibleBitmap(screen, w.right - w.left, w.bottom - w.top);
     SelectObject(dc, bm);
     RedrawWindow(h, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
+    PrintWindow(h, dc, 0);                                   // the first time a menu can still be empty, and a text half drawn
+    GdiFlush();
+    Sleep(300);
     if (!PrintWindow(h, dc, 2)) PrintWindow(h, dc, 0);       // 2: PW_RENDERFULLCONTENT, with the frame as it is on the screen
     GdiFlush();
     bool black = true;                                       // Wine does that for windows of another program: then from the screen
@@ -207,6 +228,7 @@ static HWND start(std::map<Str, Str> more) {
     if (!h) { TerminateProcess(process, 1); exit(1); }
     if (HWND splash = window("OpenRTTYSplash", "", 1)) PostMessageW(splash, WM_LBUTTONDOWN, 0, 0);
     SetWindowPos(h, nullptr, S(10), S(10), S(1246), S(790), SWP_NOZORDER | SWP_NOACTIVATE);
+    away(h);
     return h;
 }
 static void stop(HWND h) {
@@ -219,6 +241,7 @@ static Pic dialog(HWND h, int id, const Str& title, std::function<void(HWND)> be
     HWND d = window("OpenRttyWnd", title, 10);
     if (!d) return nullptr;
     Sleep(700);
+    away(d);
     if (before) { before(d); Sleep(500); }
     Pic p = take(d);
     PostMessageW(d, WM_CLOSE, 0, 0);
