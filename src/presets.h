@@ -1,5 +1,5 @@
-// A rotary switch with six positions, each holding a preset. Turning it (mouse, wheel, arrow keys) chooses
-// one, and so does a click on another number. A click on the knob, or on the number it is on, keeps the present levels there.
+// A rotary switch with six positions, each holding a preset. The wheel, the arrow keys or turning it with the mouse only move its pointer.
+// A click uses the preset there (a click on another number goes there first), and a right click saves the present levels there.
 #pragma once
 #include "shared/paintbox.h"
 #include <algorithm>
@@ -9,7 +9,8 @@ class PresetDial {
 public:
     static constexpr int N = 6;
     PaintBox box;
-    std::function<void(int at)> on_choose;                  // 0 to 5, when it is let go
+    std::function<void(int at)> on_move;                    // 0 to 5, when it is let go
+    std::function<void(int at)> on_choose;
     std::function<void(int at)> on_keep;
     std::function<bool(int at)> filled;                     // is there a preset?
     HWND create(ui::Window* parent) {
@@ -34,7 +35,7 @@ public:
         box.up = [this]() {
             if (!held_) return;
             held_ = false;
-            if (turned_) { if (at_ != was_ && on_choose) on_choose(at_); return; }
+            if (turned_) { if (at_ != was_ && on_move) on_move(at_); return; }
             double a = 0;
             RECT r;
             GetClientRect(box.hwnd, &r);
@@ -42,17 +43,17 @@ public:
                 int best = at_;
                 double least = 25;
                 for (int i = 0; i < N; i++) { const double d = std::fabs(std::remainder(a - (FIRST + i * STEP), 360)); if (d < least) { least = d; best = i; } }
-                if (best != at_) { at_ = best; chosen_ = GetTickCount(); box.redraw(); if (on_choose) on_choose(at_); return; }
-                if (GetTickCount() - chosen_ < 2 * GetDoubleClickTime()) return;   // the second click of a double click must not overwrite it
+                at_ = best;
             }
             box.redraw();
-            if (on_keep) on_keep(at_);
+            if (on_choose) on_choose(at_);
         };
+        box.rclick = [this]() { if (held_) return; if (on_keep) on_keep(at_); box.redraw(); };
         box.wheel = [this](int delta, bool) { step(delta > 0 ? 1 : -1); };
         box.key = [this](int vk) {
             if (vk == VK_UP || vk == VK_RIGHT) step(1);
             else if (vk == VK_DOWN || vk == VK_LEFT) step(-1);
-            else if (vk == VK_RETURN || vk == VK_SPACE) { if (on_keep) on_keep(at_); box.redraw(); }
+            else if (vk == VK_RETURN || vk == VK_SPACE) { if (on_choose) on_choose(at_); }
         };
         return box.hwnd;
     }
@@ -74,7 +75,7 @@ private:
         if (held_ || to == at_) return;
         at_ = to;
         box.redraw();
-        if (on_choose) on_choose(at_);
+        if (on_move) on_move(at_);
     }
     void draw(Gdiplus::Graphics& g, int w, int h) {
         using namespace Gdiplus;
@@ -106,7 +107,6 @@ private:
         hand.SetEndCap(LineCapRound);
         g.DrawLine(&hand, mx + (REAL)(std::cos(a) * r * 0.2), my + (REAL)(std::sin(a) * r * 0.2), mx + (REAL)(std::cos(a) * r * 0.8), my + (REAL)(std::sin(a) * r * 0.8));
     }
-    DWORD chosen_ = 0;
     int at_ = 0, was_ = 0, x_ = 0, y_ = 0;
     double pos_ = 0, last_ = 0;
     bool held_ = false, turned_ = false, far_ = false;

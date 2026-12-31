@@ -31,6 +31,7 @@ External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While 
 - LSB-D on all bands for sound, or USB-D; a radio in LSB or USB goes to its data mode for each message and back
 - Looks up each new callsign: QRZ.com, HamQTH.com, and OpenLogBook's offline callbook, log and country list. Without OpenLogBook it downloads the callbook (FCC USA, ISED Canada) and the country list (country-files.com) itself
 - Six presets for the output, input and squelch dials
+- What the radio hears on the computer's speakers, with its own volume, and silenced by the squelch if you like
 - Contacts are logged with the frequency of the mark
 - Three sets of twelve messages, on F1 to F12, shown filled in under the mouse; typing ahead; a click on a word fills the form
 - Contests: ARRL RTTY Roundup, NAQP RTTY, Weekly RTTY Test, CQ WW RTTY, CQ WPX RTTY, and two free forms for others

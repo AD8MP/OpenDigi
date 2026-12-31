@@ -8,14 +8,17 @@ class Dial {
 public:
     PaintBox box;
     std::function<void(int value, bool done)> on_turn;      // done: it is let go
+    std::function<void()> on_click;                         // pressed and let go without turning
     HWND create(ui::Window* parent) {
         box.create(parent, WS_TABSTOP);
         box.cursor = LoadCursor(nullptr, IDC_HAND);
         box.paint = [this](Gdiplus::Graphics& g, int w, int h) { draw(g, w, h); };
-        box.click = [this](int x, int y) { if (!on_) return; held_ = true; at_ = value_; far_ = angle(x, y, last_); };
+        box.click = [this](int x, int y) { if (!on_) return; held_ = true; still_ = true; x_ = x; y_ = y; at_ = value_; far_ = angle(x, y, last_); };
         box.move = [this](int x, int y) {
             double a = 0;
             if (!held_) return;
+            if (on_click && still_ && std::hypot(x - x_, y - y_) < 4) return;   // a hand that is not quite still
+            still_ = false;
             if (!angle(x, y, a)) { far_ = false; return; }   // too near the middle to tell
             if (!far_) { last_ = a; far_ = true; return; }
             double d = a - last_;
@@ -25,7 +28,7 @@ public:
             at_ = std::clamp(at_ + d / SWEEP * 100, 0.0, 100.0);
             turn((int)std::lround(at_), false);
         };
-        box.up = [this]() { if (!held_) return; held_ = false; if (on_turn) on_turn(value_, true); };
+        box.up = [this]() { if (!held_) return; held_ = false; if (still_ && on_click) { on_click(); return; } if (on_turn) on_turn(value_, true); };
         box.wheel = [this](int delta, bool ctrl) { step((delta > 0 ? 1 : -1) * (ctrl ? 10 : 2)); };
         box.key = [this](int vk) {
             if (vk == VK_UP || vk == VK_RIGHT) step(1);
@@ -82,5 +85,6 @@ private:
     }
     int value_ = 0;
     double at_ = 0, last_ = 0;
-    bool on_ = true, held_ = false, far_ = false;
+    bool on_ = true, held_ = false, far_ = false, still_ = false;
+    int x_ = 0, y_ = 0;
 };

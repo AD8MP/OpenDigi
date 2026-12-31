@@ -10,6 +10,7 @@ public:
     HWND hwnd = nullptr;
     std::function<void(Gdiplus::Graphics&, int, int)> paint;
     std::function<void(int, int)> click, move;
+    std::function<void()> rclick;                    // the right button
     std::function<void()> leave;   // the mouse left the box
     std::function<void(int, int)> dblclick;          // none: a double click is a second click
     std::function<void(int delta, bool ctrl)> wheel; // mouse wheel
@@ -80,6 +81,10 @@ private:
                 if (b && b->up) SetCapture(h);
                 if (b && b->click) b->click((short)LOWORD(lp), (short)HIWORD(lp));
                 return 0;
+            case WM_RBUTTONDOWN:
+            case WM_RBUTTONDBLCLK:
+                if (b && b->rclick) { b->rclick(); return 0; }
+                break;
             case WM_LBUTTONDBLCLK:
                 if (b && b->dblclick) b->dblclick((short)LOWORD(lp), (short)HIWORD(lp));
                 else if (b && b->click) b->click((short)LOWORD(lp), (short)HIWORD(lp));

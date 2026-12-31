@@ -10,7 +10,7 @@ using namespace ui;
 App::App() {
     store.load();
     set_theme(store.get("color_scheme"), store.on("night"));
-    create("OpenRTTY " APP_VERSION, 1240, 800, nullptr, true, false, 1000, 660);
+    create("OpenRTTY " APP_VERSION, 1240, 800, nullptr, true, false, 1080, 660);
     build_menu();
     build_ui();
 }
@@ -78,7 +78,7 @@ void App::settings_changed(const Settings& was) {
         if (!was.empty()) store.set({{"in_gain", ""}, {"in_win", ""}});   // that was for the other one
         input_kept();
     }
-    if (changed({"sound_in", "baud", "shift", "ita2", "usos_rx"})) engine.listen(now, u::get(now, "sound_in"));
+    if (changed({"sound_in", "sound_out", "baud", "shift", "ita2", "usos_rx"})) engine.listen(now, u::get(now, "sound_in"));
     if (changed({"olb_on", "olb_addr", "olb_port", "net_on", "net_host", "net_code", "station_callsign", "my_gridsquare"})) {
         flying_.clear();
         remote_.clear();
@@ -305,6 +305,12 @@ void App::received(char c, bool own) {
     if (part && !own) word_ += c;
     if (word_.size() > 20) word_.clear();
 }
+void App::clear_text() {
+    set_text(rx_, "");
+    word_.clear();
+    lines_ = 0;
+    status("The text is cleared.");
+}
 void App::copy_text() {
     const Str t = u::replace_all(u::replace_all(u::replace_all(text(rx_), "\r\n", "\n"), "\r", "\n"), "\n", "\r\n");
     if (u::trim(t).empty()) { status("There is no text to copy yet."); return; }
@@ -396,10 +402,16 @@ void App::show_preset() {
     const auto p = preset(preset_dial_.at());
     const auto now = levels();
     const bool same = p && (*p)[0] == now[0] && ((*p)[1] < 0 || (*p)[1] == now[1]) && (*p)[2] == now[2];
-    set_text(preset_lbl_, "Preset " + std::to_string(preset_dial_.at() + 1) + "\n" + (!p ? "empty" : same ? "set" : "changed"));
+    set_text(preset_lbl_, Str("Preset\n") + (!p ? "empty" : same ? "in use" : "saved"));
 }
 static Str levels_text(const std::array<int, 3>& v) {
     return "Output " + std::to_string(v[0]) + " %, Input " + (v[1] < 0 ? Str("--") : std::to_string(v[1]) + " %") + ", Squelch " + std::to_string(v[2]) + " %";
+}
+void App::preset_moved(int at) {                             // only the pointer
+    keep_dials({{"preset", std::to_string(at + 1)}});
+    show_preset();
+    const auto p = preset(at);
+    status("Preset " + std::to_string(at + 1) + (p ? ": " + levels_text(*p) + ". Click to use it." : Str(" is empty. Right-click to save the three dials here.")));
 }
 void App::preset_chosen(int at) {
     keep_dials({{"preset", std::to_string(at + 1)}});
@@ -409,18 +421,26 @@ void App::preset_chosen(int at) {
         sq_dial_.show((*p)[2]);
         squelch_turned(true);
         show_dials();
-        status("Preset " + std::to_string(at + 1) + ": " + levels_text(*p) + ".");
+        status("Preset " + std::to_string(at + 1) + " is in use: " + levels_text(*p) + ".");
     } else {
         show_preset();
-        status("Preset " + std::to_string(at + 1) + " is empty. Set the three dials, then click the preset dial to keep them there.");
+        status("Preset " + std::to_string(at + 1) + " is empty. Set the three dials, then right-click the preset dial to save them here.");
     }
+}
+void App::show_speaker() {
+    set_text(spk_lbl_, "Speakers\n" + std::to_string(spk_dial_.value()) + " %" + (store.on("spk_sq") ? " SQL" : ""));
+    engine.speaker(spk_dial_.value() / 100.0, store.on("spk_sq"));
+}
+void App::speaker_turned(int v, bool done) {
+    if (done) keep_dials({{"spk_vol", std::to_string(v)}});
+    show_speaker();
 }
 void App::preset_kept(int at) {
     const auto was = preset(at);
     const auto now = levels();
     keep_dials({{"preset", std::to_string(at + 1)}, {"preset" + std::to_string(at + 1), std::to_string(now[0]) + "," + std::to_string(now[1]) + "," + std::to_string(now[2])}});
     show_preset();
-    status("Kept as preset " + std::to_string(at + 1) + ": " + levels_text(now) + "." + (was && *was != now ? " Before: " + levels_text(*was) + "." : Str()));
+    status("Saved as preset " + std::to_string(at + 1) + ": " + levels_text(now) + "." + (was && *was != now ? " Before: " + levels_text(*was) + "." : Str()));
 }
 void App::output_turned(int v, bool done) {
     engine.send_level(v);                                    // at once, also on the air
@@ -481,6 +501,8 @@ void App::update_book(bool all) {
 
 void App::slow_tick() {
     show_dials();
+    const Str quiet = engine.speaker_problem();
+    if (quiet != spk_told_) { spk_told_ = quiet; if (!quiet.empty()) status(quiet + ".", true); }
     const RadioState now = radio.state();
     const bool sending = engine.sending();
     rig_ = now;

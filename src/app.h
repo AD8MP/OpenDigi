@@ -64,9 +64,13 @@ private:
     void input_turned(int v, bool done);
     void keep_dials(const Settings& v);                      // saved once they stand still
     void save_dials(int ms);
+    void preset_moved(int at);
     void preset_chosen(int at);                              // the six positions: levels that were kept
     void preset_kept(int at);
     void show_preset();
+    void speaker_turned(int v, bool done);
+    void show_speaker();
+    void clear_text();
     std::optional<std::array<int, 3>> preset(int at) const;  // output, input (-1: none), squelch
     std::array<int, 3> levels() const;
     void input_kept();
@@ -128,6 +132,9 @@ private:
     // the dials under Sound: the sending level, and the recording level Windows has for the radio's input
     Dial out_dial_, in_dial_, sq_dial_;                      // and the squelch
     PresetDial preset_dial_;
+    Dial spk_dial_;                                          // the radio on the speakers
+    HWND spk_lbl_ = nullptr;
+    Str spk_told_;
     HWND sq_lbl_ = nullptr, preset_lbl_ = nullptr;
     HWND tips_ = nullptr;                                    // the text of F1 to F12
     std::wstring tip_;

@@ -14,6 +14,7 @@ The dark picture shows the band as the radio hears it: 300 to 3300 Hz of sound, 
 - *AFC* follows a signal that drifts or that you clicked a little beside.
 - The *Squelch* dial: turned further up it shows less noise, but also misses weak stations.
 - The *Sound* bar is green when the level is right. Yellow means almost nothing comes in, red means too much. Turn the *Input* dial below it: from no sound at 0 % to the full sound at 100 %. It moves the recording level that Windows has for the radio, so other programs that hear the radio notice it too, and OpenRTTY turns its own sound down with it, because the lowest level of Windows is often not silent.
+- The *Speakers* dial plays what the radio hears on the output that Windows uses for everything, from nothing at 0 % to the full sound at 100 %. *Click* it, without turning, and the squelch silences the speakers too: *SQL* is then beside it. Click again to hear everything. While you send, the speakers are silent. When the usual output of Windows is the radio itself, OpenRTTY plays nothing and says so, because the sound would go back into the radio: choose your speakers in Windows Settings > System > Sound.
 - *Tune radio to signal* (Ctrl+N) moves the radio so that the signal is at the usual tones, where the radio's narrow filters are.
 
 ## Nothing readable comes in
@@ -24,7 +25,7 @@ The dark picture shows the band as the radio hears it: 300 to 3300 Hz of sound, 
 
 ## The text
 Callsigns are underlined: blue is new, gray is one you worked before on this band. *Click a word* to put it in the form: a callsign, a name, a state, a number and a grid each go to their own box.
-*Copy all text* above the text copies all of it, also what has scrolled out of sight, for another program.
+*Clear* above the text empties the window. *Copy all text* beside it copies all of it, also what has scrolled out of sight, for another program.
 
 # Sending
 There are two ways. Choose in *Settings > Keying*.
@@ -32,7 +33,7 @@ There are two ways. Choose in *Settings > Keying*.
 - *FSK*: the radio is in its RTTY mode and makes the tones itself. The computer only switches a line of a COM port. The radio's own RTTY filters are then at hand.
 *Set the level for sound*: put the radio at the power it can bear all the time, often half of its power. Open *Settings > Sound* and press *Test on the air*: the radio transmits a signal for up to 45 seconds. Watch its ALC meter and move *Sending level* until the ALC just stops moving. The level takes effect at once. Press *Stop the test*, then *Save*. The *Output* dial on the main window is the same level. It can be turned at any time, also while you send.
 Turn a dial with the mouse in a circle, with the mouse wheel, or with the arrow keys. Too much makes your signal wide and hard to read.
-*Presets*: the dial with the numbers 1 to 6 keeps Output, Input and Squelch together, for example for each band. Set the three dials and *click the knob*: they are kept at the number it is on. *Turn it*, or click another number, and the three dials go to what was kept there. A number without a preset is pale, and changes nothing.
+*Presets*: the dial with the numbers 1 to 6 keeps Output, Input and Squelch together, for example for each band. The *mouse wheel* moves its pointer and changes nothing else. A *left click* sets the three dials to what is saved there; a click on another number goes there and does the same. A *right click* saves the three dials there. A pale number is empty.
 
 ## Power
 RTTY is on the air all the time, which heats a radio more than speech. In *Settings > Radio* you can enter the *Power for RTTY* in watts. OpenRTTY reads the radio's own power when it connects, sets yours, and puts the radio's own back when it closes. If the radio was turned off first, that happens the next time OpenRTTY starts.

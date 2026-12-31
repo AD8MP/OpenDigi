@@ -229,24 +229,38 @@ void App::build_ui() {
     sm->add(label("Sound", nullptr, SS_CENTERIMAGE), 0, 0, text_w("Sound"), S(20), W_);
     sm->add(meter_.hwnd, 0, 1, S(150), S(14), EW);
     Grid* dg = strip->add_grid(1, 0, EW, 2);              // the whole width: the dials fit in the smallest window
-    dg->hgap = S(4);
-    dg->col_weight(0, 1);
+    dg->hgap = S(3);
+    dg->give = S(6);
+    dg->col_weight(1, 1);
     dg->add(button("Copy all text", [this]() { copy_text(); }), 0, 0, button_w("Copy all text"), bh, W_ | S_);
-    dg->add(preset_dial_.create(this), 0, 1, S(54), S(54), W_);
-    preset_lbl_ = label("Preset 1\nchanged", f_small);
-    dg->add(preset_lbl_, 0, 2, text_w("Preset 6", f_small) + S(10), line_h(f_small) * 2 + S(2), W_);
+    dg->add(button("Clear", [this]() { clear_text(); }), 0, 1, button_w("Clear"), bh, W_ | S_);
+    dg->add(spk_dial_.create(this), 0, 2, S(46), S(46), W_);
+    spk_lbl_ = label("Speakers\n100 % SQL", f_small);
+    dg->add(spk_lbl_, 0, 3, text_w("100 % SQL", f_small) + S(4), line_h(f_small) * 2 + S(2), W_);
+    spk_dial_.show(store.num("spk_vol"));
+    spk_dial_.on_turn = [this](int v, bool done) { speaker_turned(v, done); };
+    spk_dial_.on_click = [this]() {
+        keep_dials({{"spk_sq", store.on("spk_sq") ? "0" : "1"}});
+        show_speaker();
+        status(store.on("spk_sq") ? "The squelch also silences the speakers." : "The speakers play all that the radio hears, whatever the squelch does.");
+    };
+    show_speaker();
+    dg->add(preset_dial_.create(this), 0, 4, S(54), S(54), W_);
+    preset_lbl_ = label("Preset\nin use", f_small);
+    dg->add(preset_lbl_, 0, 5, text_w("Preset", f_small) + S(3), line_h(f_small) * 2 + S(2), W_);
     preset_dial_.show(store.num("preset") - 1);
     preset_dial_.filled = [this](int at) { return preset(at).has_value(); };
+    preset_dial_.on_move = [this](int at) { preset_moved(at); };
     preset_dial_.on_choose = [this](int at) { preset_chosen(at); };
     preset_dial_.on_keep = [this](int at) { preset_kept(at); };
     auto dial = [&](Dial& d, HWND& l, const Str& name, int at) {
-        dg->add(d.create(this), 0, at, S(46), S(46), W_, 1, 1, {S(8), 0, 0, 0});
+        dg->add(d.create(this), 0, at, S(46), S(46), W_, 1, 1, {S(4), 0, 0, 0});
         l = label(name + "\n100 %", f_small);
-        dg->add(l, 0, at + 1, text_w(name, f_small) + S(10), line_h(f_small) * 2 + S(2), W_);
+        dg->add(l, 0, at + 1, text_w(name, f_small) + S(3), line_h(f_small) * 2 + S(2), W_);
     };
-    dial(out_dial_, out_lbl_, "Output", 3);
-    dial(in_dial_, in_lbl_, "Input", 5);
-    dial(sq_dial_, sq_lbl_, "Squelch", 7);
+    dial(out_dial_, out_lbl_, "Output", 6);
+    dial(in_dial_, in_lbl_, "Input", 8);
+    dial(sq_dial_, sq_lbl_, "Squelch", 10);
     sq_dial_.show(store.num("squelch"));
     out_dial_.on_turn = [this](int v, bool done) { output_turned(v, done); };
     in_dial_.on_turn = [this](int v, bool done) { input_turned(v, done); };

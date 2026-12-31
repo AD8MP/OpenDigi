@@ -1,5 +1,6 @@
 #include "engine.h"
 #include "shared/sound.h"
+#include "speaker.h"
 #include <algorithm>
 #include <mmsystem.h>
 #include <utility>
@@ -40,6 +41,7 @@ std::vector<rtty::Heard> Engine::take_text() { std::lock_guard<std::mutex> g(mx_
 std::vector<std::vector<float>> Engine::take_rows() { std::lock_guard<std::mutex> g(mx_); return std::exchange(rows_, {}); }
 std::vector<rtty::Decoder::Cross> Engine::cross() { std::lock_guard<std::mutex> g(mx_); return cross_; }
 double Engine::find(double about, double shift, double reach) { std::lock_guard<std::mutex> g(mx_); return spec_ ? spec_->find(about, shift, reach) : 0; }
+Str Engine::speaker_problem() { std::lock_guard<std::mutex> g(mx_); return spk_problem_; }
 Str Engine::listen_problem() { std::lock_guard<std::mutex> g(mx_); return rx_problem_; }
 
 void Engine::hear(Settings s, Str id) {
@@ -52,7 +54,8 @@ void Engine::hear(Settings s, Str id) {
             Tones t;
             { std::lock_guard<std::mutex> g(mx_); rx_problem_.clear(); t = want_; retune_ = false; spec_ = std::make_unique<rtty::Spectrum>(); }
             rtty::Decoder d(modem_settings(s), t.mark, t.space);
-            snd::Samples got;
+            snd::Samples got, heard;
+            Speaker speaker(RATE, id, u::get(s, "sound_out"));
             std::vector<float> f;
             bool muted = false;
             while (!stop_rx_) {
@@ -68,13 +71,16 @@ void Engine::hear(Settings s, Str id) {
                 level_ = std::max(gain * peak / 32768.0, level_ * 0.85);
                 f.resize(got.size());
                 for (size_t i = 0; i < f.size(); i++) f[i] = (float)(gain * got[i] / 32768.0);
+                heard.swap(got);
                 got.clear();
                 if (sending_) muted = true;                          // our own signal is not decoded, but it is seen
                 else {
                     if (muted) { d.tune(d.mark(), d.space()); muted = false; }
                     d.feed(f.data(), f.size());
                 }
+                const Str quiet = speaker.play(heard, spk_, !sending_ && (!spk_sq_ || d.receiving()));   // not our own signal
                 std::lock_guard<std::mutex> g(mx_);
+                spk_problem_ = quiet;
                 spec_->feed(f.data(), f.size());
                 for (auto& r : spec_->rows) rows_.push_back(std::move(r));
                 spec_->rows.clear();

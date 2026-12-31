@@ -8,7 +8,7 @@ static const Settings& defaults() {
         {"color_scheme", "Standard"}, {"night", "0"}, {"rig_type", "none"}, {"rig_host", "127.0.0.1"}, {"cat_model", "Icom IC-7300MKII"}, {"cat_poll_ms", "500"},
         {"baud", "45.45"}, {"shift", "170"}, {"mark", "2125"}, {"stop", "1.5"}, {"ita2", "0"}, {"usos_rx", "1"}, {"usos_tx", "1"}, {"reverse", "0"},
         {"afc", "1"}, {"squelch", "50"}, {"diddle", "1"}, {"tx_lock", "0"}, {"level", "50"}, {"method", "afsk"}, {"ptt", "cat"}, {"ptt_port", ""},
-        {"fsk_port", ""}, {"fsk_line", "dtr"}, {"fsk_invert", "0"}, {"tx_delay", "80"}, {"tx_limit", "300"}, {"side_rule", "LSB"}, {"fkeys_send", "1"}, {"rig_power", ""}, {"power_was", ""}, {"in_gain", ""}, {"in_win", ""}, {"preset", "1"}, {"preset1", ""}, {"preset2", ""}, {"preset3", ""}, {"preset4", ""}, {"preset5", ""}, {"preset6", ""},
+        {"fsk_port", ""}, {"fsk_line", "dtr"}, {"fsk_invert", "0"}, {"tx_delay", "80"}, {"tx_limit", "300"}, {"side_rule", "LSB"}, {"fkeys_send", "1"}, {"rig_power", ""}, {"power_was", ""}, {"in_gain", ""}, {"in_win", ""}, {"spk_vol", "0"}, {"spk_sq", "0"}, {"preset", "1"}, {"preset1", ""}, {"preset2", ""}, {"preset3", ""}, {"preset4", ""}, {"preset5", ""}, {"preset6", ""},
         {"lookup_on", "1"}, {"book_on", "1"}, {"olb_dir", ""}, {"qrz_user", ""}, {"qrz_pass", ""}, {"hamqth_user", ""}, {"hamqth_pass", ""},
         {"olb_on", "1"}, {"olb_addr", "127.0.0.1"}, {"olb_port", "2237"}, {"net_on", "0"}, {"net_host", ""}, {"net_code", ""},
         {"contest", ""}, {"bank", "0"}, {"next_nr", "1"}, {"tx_pwr", "100"}};
