@@ -68,6 +68,8 @@ private:
     void show_dials();
     void receive_options();                                  // AFC and squelch, to the modem
     void squelch_turned(bool done);
+    void squelch_auto(bool on);
+    void show_squelch();
     void output_turned(int v, bool done);
     void input_turned(int v, bool done);
     void keep_dials(const Settings& v);                      // saved once they stand still

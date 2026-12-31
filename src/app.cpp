@@ -779,7 +779,7 @@ void App::show_dials() {
         v = in_set_;
     }
     in_dial_.show(std::max(v, 0), v >= 0);
-    set_text(sq_lbl_, "Squelch\n" + std::to_string(sq_dial_.value()) + " %");
+    show_squelch();
     set_text(in_lbl_, "Input\n" + (v < 0 ? Str("--") : std::to_string(in_dial_.value()) + " %"));
     show_preset();
 }
@@ -860,10 +860,19 @@ void App::save_dials(int ms) {
         }
     });
 }
-void App::receive_options() { engine.options(store.on("afc"), 0.45 + 0.4 * sq_dial_.value() / 100.0); }
+void App::receive_options() { engine.options(store.on("afc"), 0.45 + 0.4 * sq_dial_.value() / 100.0, store.on("squelch_auto")); }
+void App::show_squelch() {
+    sq_dial_.rest(store.on("squelch_auto"));
+    set_text(sq_lbl_, "Squelch\n" + (store.on("squelch_auto") ? Str("Auto") : std::to_string(sq_dial_.value()) + " %"));
+}
+void App::squelch_auto(bool on) {
+    keep_dials({{"squelch_auto", on ? "1" : "0"}});
+    show_squelch();
+    receive_options();
+}
 void App::squelch_turned(bool done) {
     receive_options();
-    set_text(sq_lbl_, "Squelch\n" + std::to_string(sq_dial_.value()) + " %");
+    show_squelch();
     if (done) keep_dials({{"squelch", std::to_string(sq_dial_.value())}});
 }
 void App::input_kept() {

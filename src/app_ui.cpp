@@ -303,7 +303,14 @@ void App::build_ui() {
     sq_dial_.show(store.num("squelch"));
     out_dial_.on_turn = [this](int v, bool done) { output_turned(v, done); };
     in_dial_.on_turn = [this](int v, bool done) { input_turned(v, done); };
-    sq_dial_.on_turn = [this](int, bool done) { squelch_turned(done); };
+    sq_dial_.on_turn = [this](int, bool done) {
+        if (store.on("squelch_auto")) squelch_auto(false);   // turned by hand: by hand from now on
+        squelch_turned(done);
+    };
+    sq_dial_.on_click = [this]() {
+        squelch_auto(!store.on("squelch_auto"));
+        status(store.on("squelch_auto") ? Str("Automatic squelch: it opens by itself for every signal that can be read.") : "Squelch by hand: " + std::to_string(sq_dial_.value()) + " %.");
+    };
     rx_ = rich();
     SendMessageW(rx_, WM_SETFONT, (WPARAM)f_mono_big, TRUE);
     SendMessageW(rx_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(6), S(6)));

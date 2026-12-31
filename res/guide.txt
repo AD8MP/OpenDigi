@@ -22,7 +22,7 @@ OpenRTTY {VERSION} receives and sends **RTTY** and **PSK31** with your radio and
 ![sound|Settings > Sound. Your devices have other names. The sending level belongs to the mode you are in: RTTY and PSK31 each keep their own.]
 # The main window
 ![controls|The band, the scope at the right, and the controls]
-@The dark picture | The band as the radio hears it: 300 to 3300 Hz of sound, the newest at the top. Click a signal to receive it.
+@The dark picture | The band as the radio hears it: 300 to 3300 Hz of sound, the newest at the top. Click a signal to receive it. Its upper left corner shows the mode, RTTY or PSK31, and the **offset frequency**: where in the sound the cursor is. In the upper right corner stands how good the received signal is: see Signal readings.
 @The scope | Shows if you are tuned well. See Tuning a signal. In its upper right corner is the **mode of the radio** now.
 @Find signal | Looks for the nearest signal (Ctrl+F).
 @AFC | Follows a signal that drifts, or that you clicked a little beside.
@@ -49,10 +49,19 @@ An **RTTY** signal is a pair of lines 170 Hz apart. **Click between the two line
 - **Tune radio to signal** (Ctrl+N) moves the radio so that the signal is at the usual place in the sound, where the narrow filters of the radio are: 2125 Hz for RTTY, 1500 Hz for PSK31.
 # The received text
 Each message begins with the **date and the time**, in gray, in UTC or in local time as the button beside Auto says: the moment when its first letter was read. **Z** after the time is UTC, **L** is local time. **View > Date and time in the received text** has five forms, from HH:MM to the full date with seconds.
-Beside the time is the **offset frequency**, the place of the signal in the sound, as it is shown above the text: the mark in RTTY, the middle in PSK31. **Click it** to take the cursor back there. It is counted from the dial of the radio, so it is the same station only while the dial and the sideband are as they were. **View > Offset frequency in the received text** turns it off.
+Beside the time is the **offset frequency**, the place of the signal in the sound, as it is shown in the upper left corner of the dark picture: the mark in RTTY, the middle in PSK31. **Click it** to take the cursor back there. It is counted from the dial of the radio, so it is the same station only while the dial and the sideband are as they were. **View > Offset frequency in the received text** turns it off.
 A new message begins after a pause of 2 seconds without a signal, after you have sent something, when you go to another signal, and after Clear.
 Callsigns are underlined: blue is new, gray is one you worked before on this band in this mode. **Click a word** to put it in the form: a callsign, a name, a state, a number and a grid each go to their own box.
 **Clear** above the text empties the window. **Copy all text** copies all of it, also what has scrolled out of sight, for another program.
+# Signal readings
+The upper right corner of the dark picture tells how good the signal is that you receive. Green is good, yellow is fair, red is poor. Without a signal there are lines in place of the numbers.
+## RTTY
+@S/N | How far the signal stands above the noise beside it, in dB, counted in a width of 2500 Hz as most programs do. From about 0 dB the text is good, at -5 dB it is still readable without fading, below -9 dB hardly. Above 20 dB the number is only rough.
+@M/S | How much stronger the mark is than the space, in dB. +6 means that the space is 6 dB weaker, -6 that the mark is. Near 0 is best. If it goes up and down, the two tones fade at different times. If it stays off, a filter cuts one of the tones: press **Tune radio to signal** or widen the filter.
+## PSK31
+@IMD | How clean the other station sends, in dB. A clean signal is two lines while nobody types, an overdriven one has more lines beside them. -25 dB or lower is good, -20 dB or higher means that the station has too much Output. It can only be measured while the station **idles** for about 2 seconds, and is kept until the station goes. **<** before the number: the extra lines are lost in the noise, so the signal is at least that good.
+@PD | Phase deviation: how many degrees the turns of the phase are off, on average. A good signal has 0 to 10 degrees, noise 40 and more. Noise, fading and a wrong tuning make it larger.
+!note | These numbers tell about the station you hear, on its way to you. For your own signal ask the other station.
 # Auto: RTTY or PSK31
 With **Auto** on, which it is at first, OpenRTTY looks for the other mode when the present one has heard nothing for 5 seconds. When it recognises a signal twice in a row, it changes to that mode, tunes to it, and shows the last seconds of its text as well, so that you miss little.
 It leaves the mode alone:
@@ -71,7 +80,7 @@ A click on a signal of the other mode changes to that mode at once.
 - Some stations send PSK63 or QPSK31. OpenRTTY reads BPSK31, which is what "PSK31" nearly always means.
 - A strong station beside yours: narrow the radio's filter to 500 or 300 Hz.
 - Turn the noise reduction, the noise blanker and the automatic notch of the radio off. Each of them can take the signal for noise.
-- The Squelch dial is too high: see there.
+- The Squelch dial is too high: turn it down, or click it for the automatic squelch.
 # Record what the radio hears
 Press the **red dot**, to the right of Clear. The button then shows a **square** and the time. Press it again to end. The recording goes on when you change the mode, the frequency or the settings.
 Each recording is a WAV file with the date, the time in UTC and the frequency in its name. **File > Open the recordings folder** shows them.
@@ -105,6 +114,13 @@ More than green is no better: a weak signal is read just as well at half of the 
 The dial goes from no sound at 0 % to the full sound at 100 %. It moves the recording level that Windows has for the radio, so other programs that hear the radio notice it too, and OpenRTTY turns its own sound down with it, because the lowest level of Windows is often not silent.
 # Squelch: text or silence
 The squelch decides how clear a signal must be before its letters are printed. It does not go by loudness: with noise alone it stays closed, however loud the noise is.
+## Automatic
+**Click** the dial, without turning it, and the squelch looks after itself. The dial turns gray and says **Auto**. Another click, or turning the dial, brings back the setting by hand.
+- A strong signal opens it at once. A weak one that can still be read opens it a few seconds later, and then the text of these seconds appears as well.
+- In a short fade the text waits. When the station comes back, it goes on with what was read in between. When the station has stopped, nothing more is printed.
+- Noise alone prints nothing.
+It works for RTTY and PSK31, and helps weak RTTY stations most. OpenRTTY remembers whether it is on.
+## By hand
 @About 50 % | The best place to start. Noise alone prints nothing, and most signals print.
 @20 to 40 % | For weak or fading stations. Some stray letters appear between the stations.
 @0 % | Everything is printed, noise as random letters. Only while you try to read one very weak station.
@@ -119,7 +135,7 @@ The **Speakers** dial plays what the radio hears on the output that Windows uses
 ![speakers|Left: the squelch does not touch the speakers. Right: SQL, the squelch silences them too.]
 @Squelch off for the speakers | You hear everything, as on the radio's own speaker: the noise and all signals. Use it when you tune around the band, look for a station by ear, or want to know if the band is open.
 @Squelch on for the speakers (SQL) | Silence until OpenRTTY recognises a signal at its marks. Use it when you wait on a frequency or do something else in the room: when you hear tones, there is text to read. The first moment of a signal is cut off, because it must be recognised first.
-- How soon SQL opens is set with the **Squelch** dial. If a station you can read stays silent, turn Squelch down.
+- How soon SQL opens is set with the **Squelch** dial, by hand or automatic. If a station you can read stays silent, turn Squelch down.
 - SQL opens for the signal at the marks only. A station elsewhere in the picture does not open it, but once it is open you hear all that the radio hears.
 - While you send, the speakers are silent.
 - When the usual output of Windows is the radio itself, OpenRTTY plays nothing and says so, because the sound would go back into the radio. Choose your speakers in Windows Settings > System > Sound.
@@ -146,7 +162,7 @@ The **Output** dial on the main window is the same level. You can turn it at any
 - **Yaesu, Kenwood**: any ALC reading means that ALC works. Aim for none in PSK31.
 - Set it again after you change the band, the power or a level in the radio's menu. The **Presets** help with that.
 ## Check yourself
-Ask for a report. A clean PSK31 signal has one line; a pair of weaker lines beside it means too much Output. Some programs show IMD: -25 dB or lower is good, -20 dB or higher is too much. A web receiver (WebSDR, KiwiSDR) shows your own signal, too.
+Ask for a report. A clean PSK31 signal has one line; a pair of weaker lines beside it means too much Output. OpenRTTY and some other programs show IMD: -25 dB or lower is good, -20 dB or higher is too much. A web receiver (WebSDR, KiwiSDR) shows your own signal, too.
 # Presets
 The dial with the numbers 1 to 6 keeps **Output, Input and Squelch** together, for example for each band.
 - The **mouse wheel** moves its pointer and changes nothing else.
@@ -244,7 +260,7 @@ OpenRTTY uses **BPSK31**, the usual kind. QPSK31, PSK63 and PSK125 are not read.
 3. Read on. A station that is there has pauses while the operator thinks. The line stays, no letters come.
 4. Click a callsign in the text to put it in the form.
 - Two stations closer than about 50 Hz disturb each other. A narrow filter in the radio helps when one is much stronger.
-- If the text has gaps, turn Squelch down to 30 %.
+- If the text has gaps, turn Squelch down to 30 %, or click it for the automatic squelch.
 - If a strong station starts and yours gets faint, the radio's AGC follows the strong one. Narrow the filter to 500 Hz around yours: press **Tune radio to signal** first, so that yours is at 1500 Hz.
 # Call CQ in PSK31
 1. Find a gap: no line within 50 Hz at each side, better 100 Hz.
@@ -282,6 +298,7 @@ RSQ 599 and RST 599 look the same, and either is understood. If somebody gives y
 @Nobody answers | Look at your frequency on a web receiver or at pskreporter.info. Try another band: 20 m by day, 40 m or 80 m in the evening.
 @AFC runs to a neighbour | A stronger station is close. Turn AFC off and click yours again.
 @The mode changes to RTTY while you wait | That is Auto. Turn it off to stay in PSK31.
+@A letter is missing | In a deep fade OpenRTTY leaves out letters that it could only guess.
 @A stray letter now and then at the end | The other transmitter went off in the middle of a sign. It means nothing.
 # How PSK31 works
 It is one tone. For a **0** its phase turns round (by 180 degrees), for a **1** it stays. There are 31.25 of these steps in a second. At each turn the strength goes softly to nothing and back, which keeps the signal narrow, and which is why the radio must not bend it.

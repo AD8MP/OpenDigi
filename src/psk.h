@@ -41,6 +41,7 @@ public:
     double reversals() const { return turns_; }            // how many of the last symbols were a reversal: 0 is a plain carrier, 1 is idle
     double beat() const { return std::abs(clock_); }       // how much the height beats with the symbols: none for a steady tone or another mode
     bool afc = true;
+    bool automatic = false;                                // the squelch looks after itself, see rtty::Proof
     double squelch = 0.60;
     struct Point { float x, y; };
     std::deque<Point> points;                              // the last symbols beside the one before: up is steady, down is a reversal
@@ -75,6 +76,8 @@ private:
     int idle_ = 0;                                         // reversals in a row
     void read(C z);
     void print();
+    std::deque<std::pair<long, rtty::Heard>> waiting_;     // for the proof
+    rtty::Proof proof_{0.25, 14};
     bool open_ = false;
     double quality_ = 0.3;
     std::vector<rtty::Heard> out_;

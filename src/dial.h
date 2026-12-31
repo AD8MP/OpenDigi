@@ -40,6 +40,7 @@ public:
     }
     int value() const { return value_; }
     bool held() const { return held_; }
+    void rest(bool r) { if (r != rest_) { rest_ = r; box.redraw(); } }   // gray, because something else decides now. It can still be turned and clicked
     void show(int v, bool on = true) {                       // without on_turn
         if (held_ || (v == value_ && on == on_)) return;
         value_ = std::clamp(v, 0, 100);
@@ -68,7 +69,7 @@ private:
         auto c = [](COLORREF x) { return Color(255, GetRValue(x), GetGValue(x), GetBValue(x)); };
         g.Clear(c(ui::theme.bg));
         const REAL d = (REAL)std::min(w, h), t = d * 0.09f, x = (w - d) / 2 + t, y = (h - d) / 2 + t, s = d - 2 * t, turned = (REAL)(SWEEP * value_ / 100);
-        const COLORREF full = !on_ ? RGB(0x9e, 0x9e, 0x9e) : ui::theme.night ? RGB(0x6c, 0xa6, 0xdc) : RGB(0x2f, 0x6d, 0xa8);
+        const COLORREF full = !on_ || rest_ ? RGB(0x9e, 0x9e, 0x9e) : ui::theme.night ? RGB(0x6c, 0xa6, 0xdc) : RGB(0x2f, 0x6d, 0xa8);
         Pen rest(c(ui::ink(RGB(0xb4, 0xb4, 0xb4))), t), part(c(full), t);
         g.DrawArc(&rest, x, y, s, s, 120, (REAL)SWEEP);
         if (value_) g.DrawArc(&part, x, y, s, s, 120, turned);
@@ -78,13 +79,13 @@ private:
         Pen rim(c(GetFocus() == box.hwnd ? full : ui::theme.night ? RGB(0x80, 0x86, 0x8e) : RGB(0x84, 0x86, 0x88)), GetFocus() == box.hwnd ? 2.0f : 1.0f);
         g.DrawEllipse(&rim, kx, ky, ks, ks);
         const double a = (120 + turned) * 3.14159265358979 / 180, r = ks / 2;
-        Pen hand(c(!on_ ? full : ui::theme.night ? RGB(0xff, 0xff, 0xff) : RGB(0x20, 0x20, 0x20)), std::max(2.0f, d * 0.055f));
+        Pen hand(c(!on_ || rest_ ? full : ui::theme.night ? RGB(0xff, 0xff, 0xff) : RGB(0x20, 0x20, 0x20)), std::max(2.0f, d * 0.055f));
         hand.SetStartCap(LineCapRound);
         hand.SetEndCap(LineCapRound);
         g.DrawLine(&hand, (REAL)(w / 2.0 + std::cos(a) * r * 0.35), (REAL)(h / 2.0 + std::sin(a) * r * 0.35), (REAL)(w / 2.0 + std::cos(a) * r * 0.82), (REAL)(h / 2.0 + std::sin(a) * r * 0.82));
     }
     int value_ = 0;
     double at_ = 0, last_ = 0;
-    bool on_ = true, held_ = false, far_ = false, still_ = false;
+    bool on_ = true, rest_ = false, held_ = false, far_ = false, still_ = false;
     int x_ = 0, y_ = 0;
 };

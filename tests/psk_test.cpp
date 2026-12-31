@@ -67,6 +67,36 @@ int main() {
         }
         check(all && varicode(' ') == 1 && varicode('e') == 3 && varicode('A') == 0x7d, "Varicode: each character has its own code, without two zeros together");
     }
+    {   // IMD of a signal that is bent as c x^3 bends it: 20 log (3/4 c A^3 / (A - 9/4 c A^3)), A = 1/2
+        for (double c : {0.1, 0.3, 0.6}) {
+            Modulator m(12000, 1500);
+            Sound v;
+            m.start(v, 4);
+            for (auto& x : v) x -= (float)(c * x * x * x);
+            noise(v, 25, 2);
+            Decoder d(1502);
+            d.feed(v.data(), v.size());
+            const double want = 20 * std::log10(0.75 * c * 0.125 / (0.5 - 2.25 * c * 0.125));
+            check(d.imd() && std::fabs(d.imd()->db - want) < 1.5 && d.spread() < 10, "IMD: " + std::to_string(d.imd() ? d.imd()->db : 0) + ", should be " + std::to_string(want));
+        }
+        Sound v(12000 * 300, 0);
+        noise(v, 0, 4);
+        Decoder d(1500);
+        d.automatic = true;
+        d.feed(v.data(), v.size());
+        check(d.take().empty() && !d.imd() && d.spread() > 30, "automatic squelch: nothing from 5 minutes of noise, no IMD");
+        auto w = psk31(TEXT, 1500);
+        noise(w, -8, 6);
+        Decoder e(1500);
+        e.automatic = true;
+        e.feed(w.data(), w.size());
+        w.assign(12000 * 10, 0);
+        noise(w, -8, 7);
+        e.feed(w.data(), w.size());
+        std::string t;
+        for (auto& h : e.take()) t += h.c;
+        check(distance(TEXT, t) <= 4, "automatic squelch, -8 dB, then noise: " + t);
+    }
     check(read(psk31(TEXT, 1500), 1500) == TEXT, "clean signal, capital and small letters");
     { auto v = psk31(TEXT, 1500); for (auto& x : v) x *= 0.001f; check(read(v, 1500) == TEXT, "very quiet signal"); }
     check(read(psk31(TEXT, 2700), 2700) == TEXT && read(psk31(TEXT, 400), 400) == TEXT, "at both ends of the picture");

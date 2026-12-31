@@ -49,6 +49,22 @@ private:
 // ---------------------------------------------------------------- receive
 struct Heard { char c = 0; uint8_t code = 0; float quality = 0; };   // c 0: a shift or a blank
 
+// The automatic squelch. Every piece that is clearer than noise usually is adds to the proof that somebody is there, every other one takes
+// away from it. So a weak station opens it too, only later; what came in since the proof began is printed then. After a short fade everything
+// in between is printed as well; when the station stops, the proof only shrinks, and nothing more is printed.
+struct Proof {
+    double usual, enough;                                  // a little over what noise gives; how much proof opens it
+    double sum = 0, start = 0, last = -1e9, from = 0;      // when the proof began, when there was enough the last time, and from where on it is text
+    void add(double clear, double now, double fade) {      // fade: how long one may last
+        if (sum <= 0) start = now;
+        sum = sum + clear - usual < 0 ? 0 : sum + clear - usual;
+        if (sum < enough) return;
+        sum = enough;
+        if (now - last > fade) from = start;
+        last = now;
+    }
+    void reset() { sum = start = from = 0; last = -1e9; }
+};
 class Decoder {
 public:
     static constexpr int RATE = 12000;
@@ -64,6 +80,7 @@ public:
     int reader() const { return used_; }                   // which of the readers prints now, for the tests
     bool afc = true;
     double squelch = 0.60;
+    bool automatic = false;                                // the squelch looks after itself, see Proof
     // the tuning cross: the real waves behind a mark filter and a space filter, newest last, 1 is the usual height
     struct Cross { float mark, space; };
     std::deque<Cross> cross;
@@ -110,6 +127,12 @@ private:
     double bit_;                                           // points in a bit
     bool figures_ = false, open_ = false;
     double quality_ = 0.45;
+    struct Waiting { double at; uint8_t code; double q; };
+    std::deque<Waiting> waiting_;                          // for the proof
+    Proof proof_{0.52, 1.1};
+    double text_from_ = 0;
+    void prove(const Letter& l);
+    void put(uint8_t code, double q, std::vector<Heard>& out);
     std::deque<Heard> held_;                               // decoded while the squelch was still closed
     std::vector<Heard> out_;
     C wm_, ws_;                                            // the cross: its two filters, and the height of what they give

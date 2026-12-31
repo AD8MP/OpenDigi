@@ -124,6 +124,7 @@ void Engine::hear(Settings s, Str id) {
                 const bool psk31 = psk_;
                 d.afc = p.afc = afc_;
                 d.squelch = p.squelch = squelch_;
+                d.automatic = p.automatic = auto_squelch_;
                 if (again) { std::lock_guard<std::mutex> g(mx_); const auto q = past(6); if (psk31) p.feed(q.data(), q.size()); else d.feed(q.data(), q.size()); again = false; }
                 if (got.empty()) { Sleep(15); continue; }
                 const double gain = gain_;

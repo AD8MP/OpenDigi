@@ -24,7 +24,8 @@ A free program for Windows to receive and send RTTY (radioteletype) and PSK31 on
 External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While it is on, OpenLogBook leaves the radio's COM port to OpenRTTY. Contacts made while OpenLogBook is closed wait, and are handed over later. No change to OpenLogBook is needed.
 
 ## What it does
-- Receives with filters for each tone, automatic threshold correction for selective fading, a limiter for static crashes, reading by the stronger tone in flutter and by one tone alone beside a strong station (it chooses by itself), automatic frequency control, squelch, waterfall and tuning cross
+- Receives with filters for each tone, automatic threshold correction for selective fading, a limiter for static crashes, reading by the stronger tone in flutter and by one tone alone beside a strong station (it chooses by itself), automatic frequency control, squelch by hand or automatic, waterfall and tuning cross
+- Shows how good the received signal is: signal to noise and the balance of the two tones in RTTY, IMD and phase deviation in PSK31
 - PSK31 (BPSK31): receives and sends, with capital and small letters. A button changes between RTTY and PSK31, and with Auto on OpenRTTY changes by itself when it recognises the other one
 - 45.45, 50, 75 and 100 baud; shifts of 170, 200, 425, 450 and 850 Hz; reverse; US and European figures; letters after a space (USOS)
 - Sends sound (AFSK) with little splatter outside the signal, or FSK over the DTR or RTS line of a COM port

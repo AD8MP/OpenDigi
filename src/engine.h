@@ -21,7 +21,7 @@ public:
     void stop_listen();
     void tune(Tones t);                                       // where to listen
     Tones heard_tones();                                      // with the correction of the AFC
-    void options(bool afc, double squelch) { afc_ = afc; squelch_ = squelch; }
+    void options(bool afc, double squelch, bool automatic) { afc_ = afc; squelch_ = squelch; auto_squelch_ = automatic; }
     void replay() { replay_ = true; retune_ = true; }         // the last seconds once more: what came before the signal was found
     void psk(bool on) { psk_ = on; retune_ = true; }          // PSK31 in place of RTTY; Tones then have the same place twice
     // The other mode, when this one hears nothing for a while: looked for once a second. Each is told once
@@ -82,6 +82,7 @@ private:
     std::atomic<bool> stop_rx_{false}, afc_{true}, retune_{false}, replay_{false}, receiving_{false};
     Psk psk_signal_;
     Rtty rtty_signal_;
+    std::atomic<bool> auto_squelch_{false};
     std::atomic<double> squelch_{0.6}, level_{0}, quality_{0}, send_level_{50}, gain_{1}, spk_{0};
     std::atomic<bool> spk_sq_{false}, play_{false}, psk_{false}, watch_{false}, recording_{false};
     std::atomic<double> recorded_{0};

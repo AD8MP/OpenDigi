@@ -51,6 +51,30 @@ static void noise(std::vector<float>& v, double db, unsigned seed) {   // signal
 int main() {
     const Settings s;
     const double M = 2125, S = 2295;
+    {   // the automatic squelch: a weak signal that 0.65 hides, nothing before and after it, and nothing from noise
+        const std::string text = "CQ CQ DE W1XYZ W1XYZ THE QUICK BROWN FOX 599 001 CQ CQ DE W1XYZ W1XYZ THE QUICK BROWN FOX";
+        auto v = sound(text, s, M, S);
+        v.insert(v.begin(), 60000, 0.0f);
+        v.insert(v.end(), 60000, 0.0f);
+        noise(v, -6.5, 3);
+        auto set = [](Decoder& d) { d.automatic = true; };
+        const auto t = read(v, s, M, S, set);
+        check(distance(text, t) <= 8, "automatic squelch, -6.5 dB: " + t);
+        std::vector<float> n(12000 * 300, 0.0f);
+        noise(n, 0, 8);
+        check(read(n, s, M, S, set).empty(), "automatic squelch: nothing from 5 minutes of noise");
+        for (double weak : {1.0, 0.5}) {
+            Decoder d(s, M, S);
+            auto c = sound(text, s, M, S);
+            for (auto& x : c) x *= (float)weak;
+            noise(c, 10, 5);
+            d.feed(c.data(), c.size());
+            check(std::fabs(d.balance()) < 1, "balance of two equal tones: " + std::to_string(d.balance()));
+            Spectrum sp;
+            sp.feed(c.data(), c.size() - 9000);
+            check(std::fabs(sp.over_noise(M, S) - (weak == 1 ? 10 : 4)) < 2, "signal to noise: " + std::to_string(sp.over_noise(M, S)));
+        }
+    }
     const std::string cq = "CQ TEST W1AW W1AW CQ 599 001 001 OH K1ABC/7 14.080 (OK?) 73 DE \"W1AW\" $5 & MORE; ";
     {   // the code itself: ITA2 values of a few letters, and every character there and back
         Encoder e;

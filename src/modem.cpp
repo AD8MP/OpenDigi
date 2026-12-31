@@ -106,6 +106,8 @@ void Decoder::tune(double mark, double space) {
     mark_ = mark; space_ = space; drift_ = 0;
     tm_ = ts_ = Tone();
     figures_ = false;
+    waiting_.clear();
+    proof_.reset();
     heard_[0][0] = heard_[0][1] = heard_[1][0] = heard_[1][1] = 0;
 }
 void Decoder::feed(const float* p, size_t n) {
@@ -270,15 +272,30 @@ void Decoder::print() {
             if (w == used_ && l.at > printed_ + 5 * bit_) {
                 printed_ = l.at;
                 quality_ += (l.clear - quality_) * 0.25;
-                if (afc && l.clear > 0.72 && quality_ > std::max(0.62, squelch) && l.turned) drift_ = std::clamp(drift_ + std::clamp(l.turn, -20.0, 20.0) * 0.08, -60.0, 60.0);
+                if (afc && l.clear > 0.72 && (automatic ? open_ || quality_ > 0.62 : quality_ > std::max(0.62, squelch)) && l.turned) drift_ = std::clamp(drift_ + std::clamp(l.turn, -20.0, 20.0) * 0.08, -60.0, 60.0);
                 weigh(l);
-                emit(l.code, l.clear);
+                if (automatic) prove(l);
+                else emit(l.code, l.clear);
             }
             q.pop_front();
         }
     }
+    if (automatic) open_ = now - proof_.last < RATE / THIN;  // a second
 }
-void Decoder::emit(uint8_t code, double q) {
+void Decoder::prove(const Letter& l) {
+    waiting_.push_back({l.at, l.code, l.clear});
+    proof_.add(l.clear, l.at, 2.0 * RATE / THIN);
+    while (!waiting_.empty()) {
+        const Waiting w = waiting_.front();
+        if (w.at > proof_.last) { if (w.at > l.at - 20.0 * RATE / THIN) break; }
+        else if (w.at >= proof_.from) {
+            if (proof_.from != text_from_) { text_from_ = proof_.from; figures_ = false; }
+            put(w.code, w.q, out_);
+        }
+        waiting_.pop_front();
+    }
+}
+void Decoder::put(uint8_t code, double q, std::vector<Heard>& out) {
     Heard h;
     h.code = code;
     h.quality = (float)q;
@@ -288,6 +305,12 @@ void Decoder::emit(uint8_t code, double q) {
         h.c = baudot_char(code, figures_, s_.ita2);
         if (code == SPACE && s_.usos_rx) figures_ = false;
     }
+    out.push_back(h);
+}
+void Decoder::emit(uint8_t code, double q) {
+    std::vector<Heard> one;
+    put(code, q, one);
+    const Heard h = one[0];
     const bool was = open_;
     open_ = quality_ > squelch - (was ? 0.03 : 0);   // it does not flutter
     if (!open_) {

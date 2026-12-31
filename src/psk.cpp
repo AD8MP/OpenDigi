@@ -98,6 +98,8 @@ void Decoder::tune(double middle) {
     wide_.clear();
     idle_ = 0;
     good_at_ = 0;
+    waiting_.clear();
+    proof_.reset();
     points.clear();
 }
 void Decoder::feed(const float* p, size_t n) {
@@ -158,7 +160,8 @@ void Decoder::symbol(C z) {
     if (std::abs(d) > tiny) spin_ += (d * d / std::norm(d) - spin_) / 16.0;
     if (afc && size > tiny && std::abs(spin_) > 0.45) drift_ = std::clamp(drift_ + std::arg(spin_) / 2 / (2 * PI) * BAUD * 0.04, -40.0, 40.0);
     const bool was = open_;
-    open_ = quality_ > squelch - (was ? 0.05 : 0) && turns_ > 0.03;   // a plain carrier is no PSK31
+    if (turns_ > 0.03) proof_.add(std::cos(2 * miss), (double)now_ + 1, 2 * BAUD);   // a plain carrier is no PSK31
+    open_ = automatic ? (double)now_ + 1 - proof_.last < BAUD : quality_ > squelch - (was ? 0.05 : 0) && turns_ > 0.03;
     if (open_) good_at_ = now_ + 1;
     else if (now_ > good_at_ + 60) imd_.reset();              // that station is gone
     read(z);
@@ -242,12 +245,19 @@ void Decoder::print() {
         for (auto& w : ways_) if (!w.text.empty() && w.text[0].c == l.c && std::labs(w.text[0].at - l.at) <= 1) { w.text.erase(w.text.begin()); keep.push_back(std::move(w)); }
         ways_ = std::move(keep);
         if (l.weak) continue;
-        if (good_at_ < l.at) continue;                       // the squelch: no good signal, neither then nor in the half second since. So a short fade does not cut letters off
+        if (!automatic && good_at_ < l.at) continue;                       // the squelch: no good signal, neither then nor in the half second since. So a short fade does not cut letters off
         rtty::Heard h;
         h.c = l.c;
         h.code = (uint8_t)l.c;
         h.quality = (float)quality_;
-        out_.push_back(h);
+        if (automatic) waiting_.push_back({l.at, h});
+        else out_.push_back(h);
+    }
+    while (!waiting_.empty()) {
+        const double at = (double)waiting_.front().first;
+        if (at > proof_.last) { if (at > (double)now_ - 20 * BAUD) break; }
+        else if (at >= proof_.from) out_.push_back(waiting_.front().second);
+        waiting_.pop_front();
     }
 }
 
