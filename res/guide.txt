@@ -1,129 +1,348 @@
+= Start here
+# Welcome
+OpenRTTY {VERSION} receives and sends **RTTY** and **PSK31** with your radio and your computer, and gives your contacts to OpenLogBook.
+![main|The main window with an RTTY signal. Left: the form for the contact. Right: the band, the controls, the received text, and the box you type in. Below: your log.]
+!tip | Click a chapter at the left to open or close it. Type a word in **Find** to see only the topics that have it; the hits are marked in the text. A % stands for any text in between: level%ALC.
+## Where to go
+- New to it: **First steps**, the next topic.
+- To hear well: **Input**, **Squelch** and **Speakers** in the chapter Sound levels.
+- To send a clean signal: **Output and ALC** in the same chapter.
+- New to PSK31: the chapter PSK31, from its first topic to its last.
+- Where to listen: the chapter Bands and frequencies.
 # First steps
-OpenRTTY receives and sends radioteletype (RTTY) with your radio and your computer, and gives your contacts to OpenLogBook. To be ready to receive takes four steps:
-- *Settings > Station*: your callsign, name, state and grid.
-- *Settings > Sound*: the sound input and output of your radio, often named USB Audio CODEC. Press *Test* to hear or measure the output.
-- *Settings > Radio*: your radio and its COM port. Press *Test connection*.
-- *Settings > OpenLogBook*: see the chapter below.
-Then press *Radio to RTTY* and tune to 14.080 to 14.100 MHz by day, or 7.040 to 7.050 and 7.080 to 7.100 MHz in the evening.
-Before you send for the first time, read the chapter *Sending*, and try it with a dummy load.
+1. **Settings > Station**: your callsign, name, state and grid.
+2. **Settings > Sound**: the sound input and output of your radio, often named USB Audio CODEC. Press **Test sound**.
+3. **Settings > Radio**: your radio and its COM port. Press **Test connection**.
+4. **Settings > OpenLogBook**: see the topic OpenLogBook.
+5. Press **Radio to RTTY** and tune to 14.080 to 14.100 MHz by day, or 7.040 to 7.050 and 7.080 to 7.100 MHz in the evening. For PSK31 choose **Radio > Go to the PSK31 part of a band > 20 m**.
+6. Set the **Input** dial so that the Sound bar is green.
+7. Click a signal in the dark picture. Its text appears.
+8. **File > Backup > Backup settings**: choose a folder for your backups.
+!warning | Before you send for the first time, read Output and ALC, and try it into a dummy load.
+![sound|Settings > Sound. Your devices have other names. The sending level belongs to the mode you are in: RTTY and PSK31 each keep their own.]
+# The main window
+![controls|The band, the scope at the right, and the controls]
+@The dark picture | The band as the radio hears it: 300 to 3300 Hz of sound, the newest at the top. Click a signal to receive it.
+@The scope | Shows if you are tuned well. See Tuning a signal.
+@Find signal | Looks for the nearest signal (Ctrl+F).
+@AFC | Follows a signal that drifts, or that you clicked a little beside.
+@Reverse | Turns the RTTY tones round. PSK31 does not need it.
+@Lock TX | You send where you sent before, wherever you click to listen. Off, you send where you listen.
+@RTTY / PSK31 | The mode OpenRTTY receives and sends now. Click it to change to the other one (Ctrl+M).
+@Auto | OpenRTTY changes between RTTY and PSK31 by itself. See the topic about it.
+@Sound | The level that comes in. Green is right, yellow is almost nothing, red is too much.
+@Copy all text, Clear, Record | Copies all received text, empties the window, and records the sound of the radio.
+## The dials
+![dials|The five dials]
+Turn a dial with the mouse in a circle, with the mouse wheel, or with the arrow keys. What each one does is in the chapter Sound levels.
 
-# Receiving
-The dark picture shows the band as the radio hears it: 300 to 3300 Hz of sound, the newest at the top. An RTTY signal is a pair of lines 170 Hz apart. *Click between the two lines*. The marks M (mark) and S (space) jump to the signal, and its text appears.
-- The cross at the right shows the two tones. A good signal draws a clear upright cross.
-- *Find signal* (Ctrl+F) looks for the strongest signal near the present one.
-- *AFC* follows a signal that drifts or that you clicked a little beside.
-- The *Squelch* dial: turned further up it shows less noise, but also misses weak stations.
-- The *Sound* bar is green when the level is right. Yellow means almost nothing comes in, red means too much. Turn the *Input* dial below it: from no sound at 0 % to the full sound at 100 %. It moves the recording level that Windows has for the radio, so other programs that hear the radio notice it too, and OpenRTTY turns its own sound down with it, because the lowest level of Windows is often not silent.
-- The *Speakers* dial plays what the radio hears on the output that Windows uses for everything, from nothing at 0 % to the full sound at 100 %. *Click* it, without turning, and the squelch silences the speakers too: *SQL* is then beside it. Click again to hear everything. While you send, the speakers are silent. When the usual output of Windows is the radio itself, OpenRTTY plays nothing and says so, because the sound would go back into the radio: choose your speakers in Windows Settings > System > Sound.
-- *Tune radio to signal* (Ctrl+N) moves the radio so that the signal is at the usual tones, where the radio's narrow filters are.
+= Receiving
+# Tuning a signal
+An **RTTY** signal is a pair of lines 170 Hz apart. **Click between the two lines.** The marks M (mark) and S (space) jump to the signal. A **PSK31** signal is one thin line, about 31 Hz wide. **Click the line.** The mark P jumps to it.
+![cross|The scope. RTTY: an upright cross of two long ovals. PSK31: one line, straight up and down. Noise points everywhere.]
+- The scope turns green when a signal is recognised.
+- A PSK31 line that leans or turns means that you are some Hz beside the signal. AFC corrects that in a second or two.
+- **Tune radio to signal** (Ctrl+N) moves the radio so that the signal is at the usual place in the sound, where the narrow filters of the radio are: 2125 Hz for RTTY, 1500 Hz for PSK31.
+# The received text
+Callsigns are underlined: blue is new, gray is one you worked before on this band in this mode. **Click a word** to put it in the form: a callsign, a name, a state, a number and a grid each go to their own box.
+**Clear** above the text empties the window. **Copy all text** copies all of it, also what has scrolled out of sight, for another program.
+# Auto: RTTY or PSK31
+With **Auto** on, which it is at first, OpenRTTY looks for the other mode when the present one has heard nothing for 5 seconds. When it recognises a signal twice in a row, it changes to that mode, tunes to it, and shows the last seconds of its text as well, so that you miss little.
+It leaves the mode alone:
+- while a callsign is in the form, while text waits in your box, and while you send
+- for a minute after you sent, because an answer may come
+- for two minutes after you chose the mode yourself, and half a minute after you clicked a signal
+- in a contest
+A click on a signal of the other mode changes to that mode at once.
+!note | OpenRTTY moves neither the frequency nor the sideband of your radio when it changes by itself. A PSK31 signal reads the same in LSB and USB, and the RTTY tones follow the sideband. Before you call someone, press **Radio to PSK31** or **Radio to RTTY** if you want the usual sideband.
+!note | A weak or very short signal may not be recognised. Then use the button. If you want to stay in one mode, turn Auto off.
+# Nothing readable comes in
+- **Is it the right mode?** Two lines are RTTY, one thin line is PSK31. FT8 and other modes look like thin lines that start and stop every 15 seconds. OpenRTTY does not read those.
+- **RTTY: try Reverse.** The other station may be upside down, or your radio is in the wrong sideband. OpenRTTY reads the mode of the radio and turns the tones round for USB by itself; without radio control choose the sideband in the **Radio** menu.
+- Some RTTY stations use another speed or shift: look in the **Modem** menu. Amateurs nearly always use 45.45 baud and 170 Hz.
+- Some stations send PSK63 or QPSK31. OpenRTTY reads BPSK31, which is what "PSK31" nearly always means.
+- A strong station beside yours: narrow the radio's filter to 500 or 300 Hz.
+- Turn the noise reduction, the noise blanker and the automatic notch of the radio off. Each of them can take the signal for noise.
+- The Squelch dial is too high: see there.
+# Record what the radio hears
+Press **Record**, to the right of Clear. The button then shows **Stop** and the time. Press it again to end. The recording goes on when you change the mode, the frequency or the settings.
+Each recording is a WAV file with the date, the time in UTC and the frequency in its name. **File > Open the recordings folder** shows them.
+- What is recorded is the sound as it comes from the radio, before the Input gain of OpenRTTY, the squelch and the filters. So a recording can be decoded again later.
+- One hour takes about 86 MB. OpenRTTY never deletes a recording.
+- While you send, the recording has what the radio gives back then, often silence.
 
-## Nothing readable comes in
-- Try *Reverse*. The other station may be upside down, or your radio is in the wrong sideband. OpenRTTY reads the mode of the radio and turns the tones round for USB by itself; without radio control choose the sideband in *Settings > Sound*.
-- Some stations use another speed or shift: look in the *Modem* menu. Amateurs nearly always use 45.45 baud and 170 Hz.
-- Narrow the radio's filter to 500 Hz or 300 Hz when a strong station is beside yours.
-- Turn the noise reduction of the radio off, and use a fast AGC.
+= Sound levels
+# Input: the sound from the radio
+**Goal: the Sound bar is green when a normal signal is there, and never red.**
+1. Set the USB sound level in the radio's menu in the middle, about 50 %. At an Icom it is SET > Connectors > USB AF Output Level (ACC/USB AF Output Level at some). The volume knob of the radio does not change it.
+2. Tune to a part of the band with signals.
+3. Turn the **Input** dial until the Sound bar is green. Turn it down when a strong station makes it red.
+4. When there is only noise the bar may be short, but it should not be yellow.
+@Yellow | Almost nothing comes in: a wrong input in Settings > Sound, the USB level of the radio at 0, or the dial too low.
+@Red | Too much. The sound is cut off, which makes false lines beside each signal and wrong letters. For PSK31 this is worse than for RTTY.
+More than green is no better: a weak signal is read just as well at half of the bar. What counts is that the strongest signal still fits.
+!tip | On a crowded band one strong station makes the radio turn everything down (AGC), and weak ones vanish in time with it. Turn the RF gain down, or use a narrower filter.
+The dial goes from no sound at 0 % to the full sound at 100 %. It moves the recording level that Windows has for the radio, so other programs that hear the radio notice it too, and OpenRTTY turns its own sound down with it, because the lowest level of Windows is often not silent.
+# Squelch: text or silence
+The squelch decides how clear a signal must be before its letters are printed. It does not go by loudness: with noise alone it stays closed, however loud the noise is.
+@About 50 % | The best place to start. Noise alone prints nothing, and most signals print.
+@20 to 40 % | For weak or fading stations. Some stray letters appear between the stations.
+@0 % | Everything is printed, noise as random letters. Only while you try to read one very weak station.
+@70 % and more | Only strong, clear signals print. For a loud contest station with noise around it.
+1. Start at 50 %.
+2. If you see a signal in the dark picture and the scope but no text comes, or words have gaps, turn it down in small steps.
+3. If letters appear while no station sends, turn it up a little.
+The scope is gray while the squelch is closed, and green while it is open.
+# Speakers and the squelch
+The **Speakers** dial plays what the radio hears on the output that Windows uses for everything. 0 % is off. It changes nothing in what is received or sent.
+**Click** the dial, without turning it, to let the squelch work on the speakers as well.
+![speakers|Left: the squelch does not touch the speakers. Right: SQL, the squelch silences them too.]
+@Squelch off for the speakers | You hear everything, as on the radio's own speaker: the noise and all signals. Use it when you tune around the band, look for a station by ear, or want to know if the band is open.
+@Squelch on for the speakers (SQL) | Silence until OpenRTTY recognises a signal at its marks. Use it when you wait on a frequency or do something else in the room: when you hear tones, there is text to read. The first moment of a signal is cut off, because it must be recognised first.
+- How soon SQL opens is set with the **Squelch** dial. If a station you can read stays silent, turn Squelch down.
+- SQL opens for the signal at the marks only. A station elsewhere in the picture does not open it, but once it is open you hear all that the radio hears.
+- While you send, the speakers are silent.
+- When the usual output of Windows is the radio itself, OpenRTTY plays nothing and says so, because the sound would go back into the radio. Choose your speakers in Windows Settings > System > Sound.
+# Output and ALC
+**ALC** (automatic level control) is the part of the radio that holds a signal back when too much sound comes in. It holds back by bending the signal, and a bent signal gets wide: neighbours are disturbed, and you are harder to read. So the sound must be strong enough for the power you want, and no stronger.
+![alc|What the ALC meter should show]
+@RTTY | Its strength is constant, so it forgives a little. Set Output so that the ALC **just begins to move**, or just does not.
+@PSK31 | Its strength changes all the time, and every bend adds false signals at both sides. Set Output so that the ALC **does not move at all**.
+## Setting it, step by step
+1. Connect a dummy load, or choose a clear frequency.
+2. **Set the power on the radio first.** RTTY: what the radio can bear all the time, often half, 50 of 100 watts. PSK31: a quarter to a half, 25 to 50 of 100 watts. You can enter it in **Settings > Radio > Power to send with**.
+3. Turn the **speech processor (compressor) off**, and use the data mode of the radio (LSB-D, USB-D), which switches it and the microphone off by itself.
+4. Set the USB input level of the radio in the middle. At an Icom it is **USB MOD Level**, 30 to 50 %.
+5. Choose the mode in OpenRTTY: RTTY or PSK31. Each keeps its own output level.
+6. Open **Settings > Sound** and press **Test on the air**. The radio transmits for up to 45 seconds. In PSK31 this is the idle signal, which shows the full strength.
+7. Show the ALC meter on the radio. Move **Sending level** down until the ALC does not move, then up in small steps. **RTTY:** stop where it just begins to move. **PSK31:** stop a little before that.
+8. Look at the power meter. PSK31 shows about half of the set power on an average meter, because the strength changes. That is right. Do not turn the level up to make it more.
+9. Press **Stop the test**, then **Save**.
+The **Output** dial on the main window is the same level. You can turn it at any time, also while you send.
+!warning | Low power with no ALC is clean. High power with much ALC is wide. If the power is too low, raise the power setting or USB MOD Level a little, not Output alone.
+## Notes on some radios
+- **Icom**: the ALC reading should stay inside the marked zone. For PSK31 keep it at nothing.
+- **Elecraft K3, KX2, KX3**: the first 4 or 5 bars of the ALC meter only show the sound level. There 4 bars, with the fifth flickering, mean "no ALC yet".
+- **Yaesu, Kenwood**: any ALC reading means that ALC works. Aim for none in PSK31.
+- Set it again after you change the band, the power or a level in the radio's menu. The **Presets** help with that.
+## Check yourself
+Ask for a report. A clean PSK31 signal has one line; a pair of weaker lines beside it means too much Output. Some programs show IMD: -25 dB or lower is good, -20 dB or higher is too much. A web receiver (WebSDR, KiwiSDR) shows your own signal, too.
+# Presets
+The dial with the numbers 1 to 6 keeps **Output, Input and Squelch** together, for example for each band.
+- The **mouse wheel** moves its pointer and changes nothing else.
+- A **left click** sets the three dials to what is saved there. A click on another number goes there and does the same.
+- A **right click** saves the three dials there. A pale number is empty.
+!tip | PSK31 needs less Output than RTTY. Save one preset for each mode, and do not use the RTTY one in PSK31.
 
-## The text
-Callsigns are underlined: blue is new, gray is one you worked before on this band. *Click a word* to put it in the form: a callsign, a name, a state, a number and a grid each go to their own box.
-*Clear* above the text empties the window. *Copy all text* beside it copies all of it, also what has scrolled out of sight, for another program.
-
-# Sending
-There are two ways. Choose in *Settings > Keying*.
-- *Sound (AFSK)*: the radio is in LSB or USB with data (LSB-D, USB-D) and sends the tones of the computer. It works with every radio.
-- *FSK*: the radio is in its RTTY mode and makes the tones itself. The computer only switches a line of a COM port. The radio's own RTTY filters are then at hand.
-*Set the level for sound*: put the radio at the power it can bear all the time, often half of its power. Open *Settings > Sound* and press *Test on the air*: the radio transmits a signal for up to 45 seconds. Watch its ALC meter and move *Sending level* until the ALC just stops moving. The level takes effect at once. Press *Stop the test*, then *Save*. The *Output* dial on the main window is the same level. It can be turned at any time, also while you send.
-Turn a dial with the mouse in a circle, with the mouse wheel, or with the arrow keys. Too much makes your signal wide and hard to read.
-*Presets*: the dial with the numbers 1 to 6 keeps Output, Input and Squelch together, for example for each band. The *mouse wheel* moves its pointer and changes nothing else. A *left click* sets the three dials to what is saved there; a click on another number goes there and does the same. A *right click* saves the three dials there. A pale number is empty.
-
-## Power
-RTTY is on the air all the time, which heats a radio more than speech. In *Settings > Radio* you can enter the *Power for RTTY* in watts. OpenRTTY reads the radio's own power when it connects, sets yours, and puts the radio's own back when it closes. If the radio was turned off first, that happens the next time OpenRTTY starts.
-
-## LSB-D and USB-D
-OpenRTTY uses LSB on all bands, as is usual for RTTY. It sets the radio so when you press *Radio to RTTY*, choose *Go to the RTTY part of a band*, or go to another band in the *Freq* box. A sideband you choose on the radio itself is left alone until then. *Sound in USB-D* in the *Radio* menu uses USB on all bands instead. The tones change places with the sideband, so that your signal on the air is right in both.
+= Sending
+# Sound or FSK
+There are two ways to send RTTY. Choose in **Settings > Keying**. PSK31 always goes by sound.
+@Sound (AFSK) | The radio is in LSB or USB with data (LSB-D, USB-D) and sends the tones of the computer. It works with every radio, for RTTY and PSK31.
+@FSK | The radio is in its RTTY mode and makes the tones itself. The computer only switches a line of a COM port. The radio's own RTTY filters are then at hand.
+![keying|Settings > Keying]
+# Messages on F1 to F12
+**F1 to F12** write a message in the white box and send it at once, then the radio goes back to receive. What went out turns gray. Press another key meanwhile and its message follows. To read or change a message before it goes out, turn off **Settings > F1 to F12 send at once**: Ctrl+T then sends what is in the box.
+When a message cannot be sent, it stays in the box and the line at the bottom says why.
+There are four sets: Everyday, Contest: run (you call CQ), Contest: S&P (search and pounce, you answer) and PSK31. RTTY and PSK31 each remember their set. Rest the mouse on a key to see its message as it would go out now, with the callsign and the report filled in.
+**Edit messages** changes them:
+![messages|The set for PSK31. Small letters are faster there.]
+**Esc** stops at once.
+# Typing
+Type in the white box. Press **Ctrl+T** and your text goes out, letter by letter, while you go on typing. What went out turns gray; the rest can still be changed. Press Ctrl+T again and the program receives when all is sent.
+In RTTY only capital letters, figures and - $ ! & # ' ( ) " / : ; ? , . exist. PSK31 has capital and small letters and all signs of the keyboard. Letters with accents are not sent.
+One transmission stops by itself after 5 minutes. The limit is in **Settings > Keying**.
+# Power
+RTTY is on the air all the time, which heats a radio more than speech. In **Settings > Radio** you can enter the **Power to send with** in watts. OpenRTTY reads the radio's own power when it connects, sets yours, and puts the radio's own back when it closes. If the radio was turned off first, that happens the next time OpenRTTY starts.
+The same power is used for RTTY and PSK31. If you use both, enter what PSK31 needs, or change it when you change the mode.
+![radio|Settings > Radio]
+# LSB-D and USB-D
+**RTTY** uses LSB on all bands, **PSK31** uses USB on all bands. That is what nearly everybody does. OpenRTTY sets the radio so when you press **Radio to RTTY** or **Radio to PSK31**, choose a part of a band in the **Radio** menu, or go to another band in the **Freq** box. A sideband you choose on the radio itself is left alone until then. The Radio menu and Settings > Sound can change the side for each mode.
+The RTTY tones change places with the sideband, so that your signal on the air is right in both. PSK31 is the same in both; only the frequency counts the other way.
 When the radio is in plain LSB or USB, OpenRTTY puts it in the data mode for the message, and back afterwards. OpenLogBook's Voice Key does the same. Without the data mode the radio would send its microphone.
-
-## The radio transmits, but without power
-- The line at the bottom says which sound output is used. It must be the radio, not your speakers: *Settings > Sound*.
-- "The radio takes its sound from MIC": choose *Radio > Set the radio to take data sound from USB*. That sets DATA MOD in the radio's menu.
-- "Muted or at volume 0": press *Windows volume* in *Settings > Sound*, and turn up the output of the radio, and OpenRTTY in the list of programs.
-- Raise the *Sending level*, or the USB MOD level in the radio's menu.
-
-## Icom radios, such as the IC-7300
-- Sound: set DATA MOD to USB, and choose CAT command in *Settings > Keying*.
-- FSK: set USB SEND to RTS and USB Keying (RTTY) to DTR, or the other way round, and choose the same in *Settings > Keying*. Set RTTY mark to 2125 and shift to 170. RTTY keying polarity stays Normal.
+# The radio transmits, but without power
+- The line at the bottom says which sound output is used. It must be the radio, not your speakers: **Settings > Sound**.
+- "The radio takes its sound from MIC": choose **Radio > Set the radio to take data sound from USB**. That sets DATA MOD in the radio's menu.
+- "Muted or at volume 0": press **Windows volume** in Settings > Sound, and turn up the output of the radio, and OpenRTTY in the list of programs.
+- Raise the **Output** dial, or the USB MOD level in the radio's menu.
+# Icom radios, such as the IC-7300
+- Sound: set DATA MOD to USB, and choose CAT command in **Settings > Keying**.
+- FSK: set USB SEND to RTS and USB Keying (RTTY) to DTR, or the other way round, and choose the same in Settings > Keying. Set RTTY mark to 2125 and shift to 170. RTTY keying polarity stays Normal.
 - The IC-7300MKII has two USB ports. OpenLogBook can use one while OpenRTTY uses the other.
 
-## Messages
-*F1 to F12* write a message in the white box and send it at once, then the radio goes back to receive. What went out turns gray. Press another key meanwhile and its message follows. To read or change a message before it goes out, turn off *Settings > F1 to F12 send at once*: Ctrl+T then sends what is in the box.
-When a message cannot be sent, it stays in the box and the line at the bottom says why. There are three sets: Everyday, Contest: run (you call CQ) and Contest: S&P (search and pounce, you answer). *Edit messages* changes them. Rest the mouse on a key to see its message as it would go out now, with the callsign and the report filled in.
-*Esc* stops at once.
-
-## Typing
-Type in the white box. Press *Ctrl+T* and your text goes out, letter by letter, while you go on typing. What went out turns gray; the rest can still be changed. Press Ctrl+T again and the program receives when all is sent.
-Only capital letters, figures and - $ ! & # ' ( ) " / : ; ? , . exist in RTTY.
-One transmission stops by itself after 5 minutes. The limit is in *Settings > Keying*.
-
-# A contact
-An ordinary contact goes like this. K1ABC calls:
+= RTTY contacts
+# An everyday contact
+K1ABC calls:
 - CQ CQ CQ DE K1ABC K1ABC K1ABC PSE K
-- F2 answers: K1ABC K1ABC DE and your call twice, KN
+- **F2** answers: K1ABC K1ABC DE and your call twice, KN
 - They send your report, for example UR RST 599 599, with their name and place.
-- F3 sends your report, name and place. F4 hands over again.
-- F6 says 73, logs the contact and sends it to OpenLogBook.
-*KN* means: only you, please. *K* means: anyone. *SK* is the end. *BTU* is back to you.
-*Enter* logs a contact at any time.
-
-## Who is it?
-When you enter a callsign, OpenRTTY looks the station up. It uses the lookups of OpenLogBook in the order you chose there (*Tools > Lookup methods*): QRZ.com, HamQTH.com, the offline callbook, your log and the country list. Name, state, CQ zone and grid are filled in when they are empty. Below the buttons you see who and where the station is, how far, and where to turn the antenna.
-In a contest the state, the zone and a name that belongs to the exchange are only shown. Log what you hear.
-OpenLogBook need not run for this. OpenRTTY reads its folder, also the accounts for QRZ.com and HamQTH.com, and changes nothing there. *Settings > Lookup* shows what was found.
-
-## Without OpenLogBook
-When OpenLogBook is not on this computer, OpenRTTY downloads the lists itself, soon after the start: the callsigns of the USA (FCC, about 190 MB) and Canada (ISED), and the country list of country-files.com. It renews them once a week, as OpenLogBook does, and keeps them in `callbook.db` in its data folder. The line at the bottom shows how far it is, and you can go on working. *Settings > Lookup* has a tick to turn this off, and *Update now*. Once OpenLogBook is there, its lists are used and nothing is downloaded.
-Your own accounts for QRZ.com and HamQTH.com can be entered there, too.
-
+- **F3** sends your report, name and place. **F4** hands over again.
+- **F6** says 73, logs the contact and sends it to OpenLogBook.
+**KN** means: only you, please. **K** means: anyone. **SK** is the end. **BTU** is back to you.
+**Enter** logs a contact at any time.
 # Contests
-Choose the contest in the *Contest* menu. The form then asks for what the other station sends, and the messages have what you send.
-- *Calling CQ (run)*: F1 calls. Somebody answers: click the callsign and press F2. They send their report: click it, and press F3. That thanks them, logs the contact and calls again.
-- *Answering (S&P)*: click the callsign, F1 sends yours. They send their report: click it, press F3. That sends yours and logs.
-- DUPE is shown in red when you worked the station on this band already.
-- The number you send goes up by itself. Set it to 1 before a new contest: *Contest > Contest settings*.
-
+Choose the contest in the **Contest** menu. The form then asks for what the other station sends, and the messages have what you send. During a contest OpenRTTY does not change the mode by itself.
+- **Calling CQ (run)**: F1 calls. Somebody answers: click the callsign and press F2. They send their report: click it, and press F3. That thanks them, logs the contact and calls again.
+- **Answering (S&P)**: click the callsign, F1 sends yours. They send their report: click it, press F3. That sends yours and logs.
+- DUPE is shown in red when you worked the station on this band in this mode already.
+- The number you send goes up by itself. Set it to 1 before a new contest: **Contest > Contest settings**.
 ## What is sent
-- *ARRL RTTY Roundup*: report, and your state or province. Other countries, Alaska and Hawaii send a number.
-- *North American QSO Party* and *Weekly RTTY Test*: name and state.
-- *CQ WW RTTY*: report and CQ zone, and in the USA and Canada also the state.
-- *CQ WPX RTTY*: report and number.
+- **ARRL RTTY Roundup**: report, and your state or province. Other countries, Alaska and Hawaii send a number.
+- **North American QSO Party** and **Weekly RTTY Test**: name and state.
+- **CQ WW RTTY**: report and CQ zone, and in the USA and Canada also the state.
+- **CQ WPX RTTY**: report and number.
 Read the rules of the contest before you send in a log.
+# How RTTY works
+RTTY sends each letter as five bits, with a start bit before and a pause of 1.5 bits after. A bit is one of two tones: **mark** is 1, **space** is 0. At 45.45 baud a bit lasts 22 milliseconds, which makes 60 words a minute.
+Five bits give only 32 codes, so letters and figures share them. A shift code says which is meant. When noise hits that code, 599 arrives as TOO, and the other way round. OpenRTTY goes back to letters after a space (USOS), as nearly every program does, and shifts again after a space when it sends.
+There is no error correction. That is why important things are sent twice.
+On the air the mark is the higher frequency. In LSB sound that is the lower tone: 2125 Hz, with the space at 2295 Hz. The frequency of an RTTY station is that of its mark.
 
+= PSK31
+# What PSK31 is
+PSK31 is typing from keyboard to keyboard on the air. It was made by Peter Martinez, G3PLX, and shown to the world in 1998. A signal is only about 31 Hz wide, so ten or twenty of them fit where one voice would be, and a few watts go far, because all the power is in that small space. It sends about 50 words a minute, as fast as most people type.
+@Good for | Quiet talks, small antennas, low power, small stations, evenings without a contest.
+@Not so good for | Paths over the poles and fast flutter: the phase of the signal is then torn apart. RTTY stands that better.
+OpenRTTY uses **BPSK31**, the usual kind. QPSK31, PSK63 and PSK125 are not read.
+![psk31|Six PSK31 signals beside each other. The one at 1500 Hz is received.]
+# Set up for PSK31
+1. Set up the station, sound and radio as in First steps.
+2. Press the **RTTY** button so that it says **PSK31**, or press Ctrl+M. The messages and the output level of PSK31 come with it.
+3. Choose **Radio > Go to the PSK31 part of a band > 20 m**. The radio goes to 14.070 MHz, USB-D.
+![places|The PSK31 part of each band in the Radio menu]
+4. Radio: a wide filter, 2.4 to 3 kHz, so that you see all stations at once. Speech processor, noise reduction, noise blanker and automatic notch off.
+5. Set **Input**: the Sound bar green, never red.
+6. Set the power to 25 to 50 of 100 watts, and **Output** so that the **ALC does not move**. See Output and ALC. This is the most important step of all.
+7. Set **Squelch** to 50 %, and leave **AFC** on.
+!tip | The clock of the computer does not matter for PSK31. It does for FT8.
+# Receive PSK31
+1. Look for thin, steady lines in the dark picture. Two bright edges with a gap mean a station that sends nothing just now (idle).
+2. Click one. The mark P jumps to it, and the scope shows a green line, straight up and down.
+3. Read on. A station that is there has pauses while the operator thinks. The line stays, no letters come.
+4. Click a callsign in the text to put it in the form.
+- Two stations closer than about 50 Hz disturb each other. A narrow filter in the radio helps when one is much stronger.
+- If the text has gaps, turn Squelch down to 30 %.
+- If a strong station starts and yours gets faint, the radio's AGC follows the strong one. Narrow the filter to 500 Hz around yours: press **Tune radio to signal** first, so that yours is at 1500 Hz.
+# Call CQ in PSK31
+1. Find a gap: no line within 50 Hz at each side, better 100 Hz.
+2. Click there. The mark P stands at the gap. Listen for half a minute; the other half of a contact may be too weak for you.
+3. Type or send: **QRL? de** and your callsign. Wait a few seconds.
+4. Press **F1**. It sends CQ three times and your callsign, twice over, and ends with **pse k**.
+5. Turn **Lock TX** on, so that you stay on your frequency when an answer comes some Hz beside.
+6. Wait 10 to 20 seconds, and call again. After five calls without an answer try another place or band.
+!note | Keep calls short. Nobody waits for ten times CQ.
+# A PSK31 contact, step by step
+@You hear | CQ CQ CQ de K1ABC K1ABC K1ABC pse k
+@You: click K1ABC, press F2 | K1ABC K1ABC de N0CALL N0CALL kn
+@They answer | N0CALL de K1ABC  Hello, thanks for the call. Your RSQ is 599 599. Name: Tom Tom. QTH: Boston. How copy? N0CALL de K1ABC kn
+@You: click Tom, press F3 | Your report, name, town and grid.
+@You both | Talk. Type in the white box, press Ctrl+T to send. End each over with **btu** and both callsigns, or press F4.
+@F5 | Your radio, power and antenna, if they want to know.
+@At the end: F6 | Thanks, 73, both callsigns and **sk**. It logs the contact.
+The log says mode PSK, submode PSK31, as logbooks and LoTW want it. The frequency is that of the signal itself.
+## Manners
+- Use small letters. They are shorter in PSK31, so they go faster and arrive better. CAPITALS look like shouting and take longer. Callsigns are the exception.
+- Send the callsign two or three times, name and report twice. There is no error correction.
+- Do not send your whole station description at once. Ask something.
+- Type as you talk. While you think, the idle signal goes out; that is normal.
+- Never answer 20 Hz beside a station. Answer on its frequency, and leave Lock TX off for that.
+# Reports: RSQ
+In PSK31 many give **RSQ** instead of RST: readability, strength, quality.
+@Readability 1 to 5 | 5: 95 % and more of the text is right. 4: 80 %. 3: 40 %, many letters missing. 2: 20 %, now and then a word. 1: nothing readable.
+@Strength 1 to 9 | How clear the line is in the picture: 9 very strong, 7 strong, 5 moderate, 3 weak, 1 hardly there.
+@Quality 1 to 9 | How clean it is: 9 one clean line. 7: one pair of false lines beside it just visible. 5: one pair easy to see. 3: several pairs. 1: a wide smear.
+RSQ 599 and RST 599 look the same, and either is understood. If somebody gives you less than 7 for quality, turn **Output** down.
+# PSK31 problems
+@Letters are wrong though the line is strong | Input too high (red bar), noise reduction on, or fast fading. Or it is not BPSK31.
+@The line on the scope leans or turns | Not tuned. Click the line again, with AFC on.
+@They say your signal is wide | ALC. Turn Output down until the meter does not move. Processor off.
+@Nobody answers | Look at your frequency on a web receiver or at pskreporter.info. Try another band: 20 m by day, 40 m or 80 m in the evening.
+@AFC runs to a neighbour | A stronger station is close. Turn AFC off and click yours again.
+@The mode changes to RTTY while you wait | That is Auto. Turn it off to stay in PSK31.
+@A stray letter now and then at the end | The other transmitter went off in the middle of a sign. It means nothing.
+# How PSK31 works
+It is one tone. For a **0** its phase turns round (by 180 degrees), for a **1** it stays. There are 31.25 of these steps in a second. At each turn the strength goes softly to nothing and back, which keeps the signal narrow, and which is why the radio must not bend it.
+The letters have different lengths, as in Morse: e is 11, a space is 1, Q is 111011101. This is the **Varicode**. Two zeros in a row stand between two letters and never occur within one. So the receiver finds its place again after each letter, and small letters are quicker than capitals.
+When nothing is typed, zeros go out: the phase turns all the time, and you see two lines 31 Hz apart. A message begins with such zeros, so that the receiver finds the rhythm, and ends with a plain tone.
+
+= Bands and frequencies
+# RTTY and PSK31 on each band
+These are the places where people are, as several sources agree (see the end). PSK31: what the **radio shows in USB**. The stations are 500 to 2500 Hz above that. RTTY: where the signals are.
+@160 m | PSK31 1.838. RTTY 1.800 to 1.810 in America, 1.838 to 1.843 in Europe. Little activity.
+@80 m | PSK31 3.580. RTTY 3.580 to 3.600, in contests from 3.570. In the USA not above 3.600. DX at 3.590.
+@40 m | PSK31 7.070 in the Americas, 7.040 in Europe and Africa, 7.035 in Asia and the Pacific. RTTY 7.080 to 7.100 and 7.025 to 7.050, in the USA up to 7.125. DX at 7.040.
+@30 m | PSK31 10.142. RTTY 10.130 to 10.150, most near 10.140. No contests, and at most 200 watts in the USA.
+@20 m | PSK31 14.070. RTTY 14.080 to 14.100, in contests up to 14.150. Keep away from 14.100: beacons.
+@17 m | PSK31 18.100. RTTY 18.100 to 18.110. No contests.
+@15 m | PSK31 21.070 (some lists say 21.080). RTTY 21.080 to 21.100, in contests up to 21.150.
+@12 m | PSK31 24.920. RTTY 24.910 to 24.930. No contests.
+@10 m | PSK31 28.120. RTTY 28.080 to 28.100, in contests up to 28.200.
+@6 m | PSK31 50.290.
+@60 m | Only where your license allows it, on fixed channels. Read your rules first.
+!tip | **20 m** is the best band to begin with, for both. Most PSK31 of the world is on 14.070, most RTTY just above 14.080. When 20 m is quiet after dark, go to 40 m.
+!warning | Above 14.074, 7.074, 21.074 and the like is FT8. Do not send RTTY or PSK31 there: from 14.074 to 14.077, and FT4 at 14.080.
+# Which mode for the radio
+@PSK31 | USB-D (DATA-U, DIG-U, PKT-U) on all bands, also below 10 MHz where speech is in LSB. The sideband does not change the signal, but the frequency lists count from USB.
+@RTTY by sound | LSB-D (DATA-L, DIG-L, PKT-L) on all bands.
+@RTTY by FSK | The radio's RTTY mode. RTTY-R turns it round.
+@Filter | PSK31: 2.4 to 3 kHz to look around, 300 to 500 Hz for one station among strong ones. RTTY: 2.4 kHz to look around, 500 Hz for a contact, 250 to 300 Hz in a contest.
+@AGC | Fast for RTTY. Fast or medium for PSK31.
+# When to listen
+- **By day**: 20 m, 17 m, 15 m; 10 m and 12 m when the sun is active.
+- **Evening and night**: 40 m and 80 m, 30 m nearly around the clock.
+- **PSK31**: evenings and weekends around 14.070.
+- **RTTY**: on contest weekends the band is full: CQ WPX RTTY in February, CQ WW RTTY in September, ARRL RTTY Roundup in January. On other days look near 14.080 to 14.090. W1AW sends its bulletins in RTTY too.
+# Shown and logged frequency
+OpenRTTY shows what the radio shows, and logs where the signal is: for RTTY the mark, for PSK31 the middle of the line.
+- **RTTY in LSB** at the usual tones is 2125 Hz below the dial: 14.085.00 on the radio is a mark on 14.082.875, and that is logged. In USB it is above, on 14.087.295.
+- **PSK31 in USB** at 1500 Hz is above the dial: 14.070.00 on the radio is 14.071.500.
+- With **FSK**, in the radio's RTTY mode, the radio shows the mark itself.
+The band places in the Radio menu and the **Freq** box set the radio to exactly the number you see. Without radio control, put what the radio's dial shows in the Freq box. When someone gives you a frequency, click their signal in the dark picture.
+# Sources and rules
+The places come from the band plans of the ARRL and of the IARU regions 1 and 2, the RTTY frequency list of AA5AU, the PSK31 page and article of the ARRL, and the PSK31 lists at Wikipedia and several clubs, compared in December 2026. Where they differ, the topic says so.
+!warning | A band plan is a custom, not the law. Your license decides where you may send. In the USA, for example, Technicians may use RTTY and PSK31 on HF only between 28.000 and 28.300 MHz, and Generals not at the lowest 25 kHz of 80, 40, 20 and 15 m.
+
+= Log and backups
+# Who is it?
+When you enter a callsign, OpenRTTY looks the station up. It uses the lookups of OpenLogBook in the order you chose there (**Tools > Lookup methods**): QRZ.com, HamQTH.com, the offline callbook, your log and the country list. Name, state, CQ zone and grid are filled in when they are empty. Below the buttons you see who and where the station is, how far, and where to turn the antenna.
+In a contest the state, the zone and a name that belongs to the exchange are only shown. Log what you hear.
+OpenLogBook need not run for this. OpenRTTY reads its folder, also the accounts for QRZ.com and HamQTH.com, and changes nothing there. **Settings > Lookup** shows what was found.
+# Without OpenLogBook
+When OpenLogBook is not on this computer, OpenRTTY downloads the lists itself, soon after the start: the callsigns of the USA (FCC, about 190 MB) and Canada (ISED), and the country list of country-files.com. It renews them once a week, as OpenLogBook does, and keeps them in callbook.db in its data folder. The line at the bottom shows how far it is, and you can go on working. **Settings > Lookup** has a tick to turn this off, and **Update now**. Once OpenLogBook is there, its lists are used and nothing is downloaded.
+Your own accounts for QRZ.com and HamQTH.com can be entered there, too.
 # OpenLogBook
 OpenRTTY works alone, and keeps your contacts in its own list. With OpenLogBook running, they go there too. The corner at the bottom right shows the state; click it for the settings.
-
 ## Everyday contacts
-In OpenLogBook turn on *Tools > External Logging*. OpenRTTY then hands over each contact the way WSJT-X does. The UDP port must be the same in both: *Settings > External* there, *Settings > OpenLogBook* here. OpenLogBook looks the station up, saves it, and sends it to your online logs if it does that for your other contacts. It also shows the station you are working and your frequency.
+In OpenLogBook turn on **Tools > External Logging**. OpenRTTY then hands over each contact the way WSJT-X does, with its mode: RTTY or PSK31. The UDP port must be the same in both: **Settings > External** there, **Settings > OpenLogBook** here. OpenLogBook looks the station up, saves it, and sends it to your online logs if it does that for your other contacts. It also shows the station you are working and your frequency.
 While that link is on, OpenLogBook leaves the COM port of your radio to OpenRTTY.
-
 ## Contest contacts
-The ARRL RTTY Roundup, the NAQP RTTY and the Weekly RTTY Test have their own windows and logs in OpenLogBook. For these, choose *Network > Server* in OpenLogBook, and enter the four digits it shows in *Settings > OpenLogBook* here. Your contacts then appear in the contest window with the points, and you see here who was worked there. With this connection the list *Previous QSOs with this station* also works.
-
+The ARRL RTTY Roundup, the NAQP RTTY and the Weekly RTTY Test have their own windows and logs in OpenLogBook. For these, choose **Network > Server** in OpenLogBook, and enter the four digits it shows in **Settings > OpenLogBook** here. Your contacts then appear in the contest window with the points, and you see here who was worked there. With this connection the list **Previous QSOs with this station** also works.
 ## When OpenLogBook is closed
-Contacts wait here, and the corner says how many. They are handed over when OpenLogBook is there again. *File > Export ADIF* makes a file for any logbook.
-
-# Keys
-- *F1 to F12*: the messages
-- *Esc*: stop sending; or empty the form
-- *Ctrl+T*: send what you type, and back to receive
-- *Enter*: log the contact; in the Freq box: tune the radio to it
-- *Ctrl+F*: find a signal
-- *Ctrl+N*: tune the radio to the signal
-
+Contacts wait here, and the corner says how many. They are handed over when OpenLogBook is there again. **File > Export ADIF** makes a file for any logbook.
+# Backups
+A backup is one file with **all contacts and all settings**: your station, the radio, the levels, the presets and the messages on F1 to F12. The log can be saved beside it as ADIF, which every logbook reads.
+![backup|Settings > Backup, also at File > Backup > Backup settings]
+1. Open **File > Backup > Backup settings** and choose a **folder**, best on another drive, a USB stick, or a folder that is copied to the cloud.
+2. Choose **when**: at the start, at the end, or both. OpenRTTY does it by itself from then on. Without a folder it makes no backups by itself.
+3. Choose **how many** to keep. Older ones are deleted, but only OpenRTTY's own in that folder.
+@Back up now | Makes one at once, into the backup folder.
+@Save a backup copy as... | One file with a name and place of your choice. It is never deleted.
+@Restore from a backup... | Brings back the log, the settings, or both. What there was before is saved first in the data folder, as before_restore and the date, so that you can go back.
+If a backup at the end fails, for example because the USB stick is not there, OpenRTTY asks before it closes.
+!note | Contacts that OpenLogBook has got already are not sent to it again after a restore.
+!note | Recordings are not in the backup, they are too big. The passwords for lookups are locked to your Windows account: on another computer enter them again.
+## Move to another computer
+Install OpenRTTY there, choose **File > Backup > Restore from a backup**, then look at the sound devices and the COM port in Settings: they have other names there.
 # Your files
-Everything OpenRTTY keeps is in the folder *data* beside openrtty.exe: settings.json and contacts.jsonl. *File > Open the data folder* shows it. Copy that folder to make a backup.
+Everything OpenRTTY keeps is in the folder **data** beside openrtty.exe: settings.json, contacts.jsonl and the folder recordings. **File > Open the data folder** shows it.
 The picture at the start is icons\openrtty.png beside openrtty.exe. Click it to close it sooner.
 
-# About RTTY
-RTTY sends each letter as five bits, with a start bit before and a pause of 1.5 bits after. A bit is one of two tones: *mark* is 1, *space* is 0. At 45.45 baud a bit lasts 22 milliseconds, which makes 60 words a minute.
-Five bits give only 32 codes, so letters and figures share them. A shift code says which is meant. When noise hits that code, 599 arrives as TOO, and the other way round. OpenRTTY goes back to letters after a space (USOS), as nearly every program does, and shifts again after a space when it sends.
-On the air the mark is the higher frequency. In LSB sound that is the lower tone: 2125 Hz, with the space at 2295 Hz. The frequency of an RTTY station is that of its mark.
-OpenRTTY shows what the radio shows, and logs the frequency of the mark. *Go to the RTTY part of a band* and the *Freq* box set the radio to exactly that number. With sound in LSB your signal is then 2125 Hz below it at the usual tones: 14.085.00 on the radio is a mark on 14.082.875, and that is logged. In USB it is above, on 14.087.295. With FSK, in the radio's RTTY mode, the radio shows the mark itself. Without radio control, put what the radio's dial shows in the Freq box. When someone gives you a frequency, click their signal in the dark picture.
-There is no error correction. That is why important things are sent twice.
+= Keys
+# All keys
+@F1 to F12 | The messages
+@Esc | Stop sending; or empty the form
+@Ctrl+T | Send what you type, and back to receive
+@Ctrl+M | Change between RTTY and PSK31
+@Enter | Log the contact; in the Freq box: tune the radio to it
+@Ctrl+F | Find a signal
+@Ctrl+N | Tune the radio to the signal
+@Mouse wheel on a dial | Turn it

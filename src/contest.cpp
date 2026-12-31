@@ -132,7 +132,7 @@ Str cabrillo(const Contest& c, const std::vector<Row>& rows, const std::map<Str,
             const bool number = c.sends == Contest::NR || (c.key == "rttyru" && (str == "DX" || str.empty() || str == "AK" || str == "HI"));
             return x + u::fmt("%-6s", (number ? nr : str).c_str());
         };
-        o += u::fmt("QSO: %5d RY %s-%s-%s %s %-13s ", (int)(u::to_double(u::get(q, "freq")).value_or(0) * 1000 + 0.5), d.substr(0, 4).c_str(), d.substr(4, 2).c_str(),
+        o += u::fmt("QSO: %5d %s %s-%s-%s %s %-13s ", (int)(u::to_double(u::get(q, "freq")).value_or(0) * 1000 + 0.5), u::get(q, "mode") == "PSK" ? "DG" : "RY", d.substr(0, 4).c_str(), d.substr(4, 2).c_str(),
                     d.substr(6, 2).c_str(), t.substr(0, 4).c_str(), call.c_str()) + side(true) + u::fmt(" %-13s ", u::get(q, "call").c_str()) + side(false) + "\n";
     }
     return o + "END-OF-LOG:\n";

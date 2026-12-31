@@ -42,6 +42,12 @@ public:
     void fill_macros();
     void refresh_log();
     const Contest& contest() const { return contest_by_key(store.get("contest")); }
+    // RTTY or PSK31: the whole program is in one of the two
+    bool psk() const;
+    Str level_key() const;                       // the setting with the sending level of this mode
+    bool auto_backup(const Str& reason, bool notify);   // into the backup folder; false: it failed, the status line says why
+    void backup_as();
+    void restore_backup();
     Str exchange() const { return my_exchange(contest(), store.all(), store.num("next_nr")); }
 
 private:
@@ -76,6 +82,22 @@ private:
     void input_kept();
     void input_set(int dial, int windows, bool keep);
     void received(char c, bool own);
+    Str method() const;
+    Str bank_key() const;
+    double half() const, usual_middle() const;
+    Settings tx_settings() const;                            // with the method and the level of this mode
+    void set_op_mode(bool to_psk, double hz, bool by_hand);  // hz 0: near where it listens now
+    void show_mode();
+    bool may_switch();                                       // by itself, now?
+    void clicked_band(double hz);
+    void rub_out();
+    Str record_folder();
+    void toggle_record();
+    void show_record();
+    void hint_on(HWND h, const Str& t);                      // shown when the mouse rests there
+    double hold_until_ = 0;                                  // no change of the mode by itself before this
+    HWND mode_btn_ = nullptr, auto_ = nullptr, rec_btn_ = nullptr, rig_btn_ = nullptr;
+    std::map<HWND, Str> hints_;
     void copy_text();                                        // all of the text window
     Str preview(int i);                                      // what a key would send now
     void word_done();
@@ -173,5 +195,7 @@ private:
 void open_settings(App* app, int page = 0);
 void open_macros(App* app);
 void open_contest_settings(App* app);
-void open_guide(App* app);
+void open_guide(const Str& topic = "");
+struct Backup;
+bool ask_restore(App* app, const Str& file, const Backup& b, bool& contacts, bool& settings);
 bool edit_row(App* app, Row& q);

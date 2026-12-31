@@ -341,4 +341,23 @@ double Spectrum::find(double about, double shift, double reach) const {
     }
     return best;
 }
+std::vector<double> Spectrum::humps(double width, double from, double to) const {
+    std::vector<double> out;
+    std::vector<float> s(average_.begin() + 60, average_.begin() + 1200);
+    std::nth_element(s.begin(), s.begin() + s.size() / 2, s.end());
+    const double noise = s[s.size() / 2] + 1e-14;
+    const int w = (int)std::lround(width / HZ / 2);
+    auto mean = [&](int a, int b) { double v = 0; for (int i = a; i <= b; i++) v += average_[std::clamp(i, 0, LINES - 1)]; return v / (b - a + 1); };
+    const int a = std::max(3 * w, (int)(from / HZ)), b = std::min(LINES - 3 * w, (int)(to / HZ));
+    for (int k = a; k <= b; k++) {
+        const double in = mean(k - w, k + w);
+        if (in < 1.6 * noise || in < 1.6 * mean(k - 3 * w, k - w - 2) || in < 1.6 * mean(k + w + 2, k + 3 * w)) continue;
+        double best = 0, all = 0, sum = 0;                    // the highest place near here counts, and its center of weight
+        for (int i = k - w; i <= k + w; i++) best = std::max(best, mean(i - w, i + w));
+        if (in < best) continue;
+        for (int i = k - w - 2; i <= k + w + 2; i++) { const double v = std::max(0.0, average_[i] - noise); all += v; sum += v * i; }
+        if (all > 0) out.push_back(sum / all * HZ);
+    }
+    return out;
+}
 }  // namespace rtty

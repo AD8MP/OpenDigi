@@ -1,5 +1,6 @@
 // The main window: what happens in it.
 #include "app.h"
+#include "backup.h"
 #include "shared/bands.h"
 #include <algorithm>
 #include <cmath>
@@ -10,13 +11,15 @@ using namespace ui;
 App::App() {
     store.load();
     set_theme(store.get("color_scheme"), store.on("night"));
-    create("OpenRTTY " APP_VERSION, 1240, 800, nullptr, true, false, 1080, 660);
+    create("OpenRTTY " APP_VERSION, 1240, 800, nullptr, true, false, 1170, 660);
     build_menu();
     build_ui();
 }
 void App::start() {
     const Settings was = store.all();
-    middle_ = store.get("middle").empty() ? 2125 + store.num("shift") / 2.0 : store.num("middle");
+    if (store.get("psk_level").empty()) store.put({{"psk_level", std::to_string(std::max(1, store.num("level") / 2))}});   // PSK31 must stay below the ALC
+    engine.psk(psk());
+    middle_ = store.get("middle").empty() ? usual_middle() : store.num("middle");
     tx_middle_ = middle_;
     input_kept();                                            // before anything looks at the dials
     fill_macros();
@@ -28,10 +31,12 @@ void App::start() {
     on_close = [this]() {
         if (engine.sending()) { engine.stop_send(); engine.wait_sent(); }   // never leave the radio on the air
         try {
-            store.set({{"level", std::to_string(std::max(1, out_dial_.value()))}, {"middle", std::to_string((int)std::lround(middle_))}, {"last_freq", u::trim(text(fld_["freq"]))}, {"tx_pwr", u::trim(text(fld_["pwr"]))},
+            store.set({{level_key(), std::to_string(std::max(1, out_dial_.value()))}, {"middle", std::to_string((int)std::lround(middle_))}, {"last_freq", u::trim(text(fld_["freq"]))}, {"tx_pwr", u::trim(text(fld_["pwr"]))},
                        {"squelch", std::to_string(sq_dial_.value())}, {"maximized", IsZoomed(hwnd) ? "1" : "0"}});
         } catch (std::exception& e) { error(this, e.what()); }
+        if (store.on("backup_shutdown") && !store.get("backup_dir").empty() && !auto_backup("shutdown", false) && !ask(this, text(status_) + "\n\nExit anyway?")) return false;
         engine.stop_listen();
+        engine.record_end();
         olb.stop();
         radio.stop();
         return true;
@@ -44,6 +49,7 @@ void App::start() {
     set_timer(40, [this]() { tick(); });
     set_timer(300, [this]() { slow_tick(); });
     slow_tick();
+    if (store.on("backup_startup") && !store.get("backup_dir").empty()) after(1500, [this]() { auto_backup("startup", false); });
     SetFocus(fld_["call"]);
     if (!store.problem.empty()) warn(this, store.problem);
     if (store.get("station_callsign").empty()) {
@@ -128,7 +134,8 @@ void App::settings_changed(const Settings& was) {
         last_call_.clear();
         if (!was.empty()) call_typed();
     }
-    if (changed({"shift", "reverse", "side_rule"})) tune_sound(middle_);
+    if (changed({"op_mode"})) { engine.psk(psk()); fill_macros(); show_mode(); }
+    if (changed({"shift", "reverse", "side_rule", "psk_side", "op_mode"})) tune_sound(middle_);
     if (changed({"contest_id", "contest_exchange", "my_state", "my_name", "my_zone", "next_nr"})) contest_changed();
     receive_options();
     show_menu_state();
@@ -159,14 +166,140 @@ void App::contest_changed() {
     slow_tick();
 }
 
+// ---------------------------------------------------------------- RTTY or PSK31
+bool App::psk() const { return store.get("op_mode") == "PSK31"; }
+Str App::method() const { return psk() ? Str("afsk") : store.get("method"); }   // PSK31 is always sound
+Str App::level_key() const { return psk() ? "psk_level" : "level"; }           // PSK31 needs less level, so each keeps its own
+Str App::bank_key() const { return psk() ? "bank_psk" : "bank"; }
+double App::half() const { return psk() ? 0 : store.num("shift") / 2.0; }
+double App::usual_middle() const { return psk() ? 1500 : 2125 + store.num("shift") / 2.0; }
+Settings App::tx_settings() const {
+    Settings s = store.all();
+    s["method"] = method();
+    s["level"] = store.get(level_key());
+    return s;
+}
+void App::set_op_mode(bool to_psk, double hz, bool by_hand) {
+    if (by_hand) hold_until_ = u::mono_seconds() + 120;
+    if (to_psk == psk()) { if (hz) tune_sound(hz); return; }
+    if (!off_air()) { status("The radio is transmitting.", true); return; }
+    store.set("op_mode", to_psk ? "PSK31" : "RTTY");
+    engine.psk(to_psk);
+    word_.clear();
+    if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", theme.text); lines_ = 1; }
+    tx_middle_ = hz ? hz : middle_;                          // also with Lock TX: the old place was for the other mode
+    tune_sound(hz ? hz : middle_);
+    if (!hz) if (const double f = engine.find(middle_, store.num("shift"), 300)) tune_sound(f);
+    if (!by_hand) engine.replay();
+    tx_middle_ = middle_;
+    fill_macros();
+    show_mode();
+    show_dials();
+    show_menu_state();
+    call_typed();
+    status(Str(by_hand ? "" : "Heard " + Str(to_psk ? "PSK31" : "RTTY") + " at " + u::fmt("%.0f Hz. ", middle_)) + (to_psk ? "OpenRTTY now receives and sends PSK31." : "OpenRTTY now receives and sends RTTY.") +
+           (rig_.connected && method() == "fsk" && !fsk_mode(rig_.mode) ? " Press Radio to RTTY before you send." : ""));
+}
+void App::show_mode() {
+    const Str m = psk() ? "PSK31" : "RTTY";
+    set_text(mode_btn_, m);
+    set_text(rig_btn_, "Radio to " + m);
+    enable(rev_, !psk());
+}
+// Only when nothing of yours is going on: no contact, no contest, nothing typed, and not soon after you sent or chose something yourself
+bool App::may_switch() {
+    return store.on("auto_mode") && contest().key.empty() && off_air() && u::mono_seconds() > hold_until_ && u::trim(text(fld_["call"])).empty() && GetWindowTextLengthW(txbox_) == 0;
+}
+void App::clicked_band(double hz) {
+    hold_until_ = std::max(hold_until_, u::mono_seconds() + 30);
+    if (store.on("auto_mode") && off_air()) if (const auto o = engine.what(hz); o.hz && o.psk != psk()) { set_op_mode(o.psk, o.hz, false); return; }
+    const double f = engine.find(hz, store.num("shift"), psk() ? 40 : 70);
+    tune_sound(f ? f : hz);
+}
+
+// ---------------------------------------------------------------- recording
+Str App::record_folder() { return u::path_join(u::data_dir(), "recordings"); }
+void App::toggle_record() {
+    if (engine.recording()) {
+        const Str p = engine.record_end();
+        status(u::fmt("Recorded %d:%02d: ", (int)engine.recorded() / 60, (int)engine.recorded() % 60) + p);
+        show_record();
+        return;
+    }
+    const double f = dial_mhz();
+    const Str mode = rig_.connected ? rig_.mode : "", name = "OpenRTTY_" + u::utc_str("%Y%m%d_%H%M%S") + "Z" + (f > 0 ? u::fmt("_%.3fMHz", f) : Str()) + ".wav";
+    try {
+        if (!engine.listen_problem().empty()) throw std::runtime_error("There is no sound to record. " + engine.listen_problem());
+        if (!u::make_dirs(record_folder())) throw std::runtime_error("The folder cannot be made: " + record_folder());
+        engine.record(u::path_join(record_folder(), name), "OpenRTTY recording" + (f > 0 ? u::fmt("  %.5f MHz ", f) + mode : Str()) + u::utc_str("  RX %Y-%m-%d %H:%M:%S UTC"));
+        status("Recording the sound of the radio: " + name);
+    } catch (std::exception& e) { status(e.what(), true); }
+    show_record();
+}
+void App::show_record() {
+    const int s = (int)engine.recorded();
+    set_text(rec_btn_, engine.recording() ? u::fmt("Stop %d:%02d", s / 60, s % 60) : Str("Record"));
+}
+
+// ---------------------------------------------------------------- backups
+bool App::auto_backup(const Str& reason, bool notify) {
+    if (store.get("backup_dir").empty()) {
+        if (notify) { info(this, "Choose a backup folder first."); open_settings(this, 6); }
+        return true;
+    }
+    try {
+        const Str f = make_backup(store, reason);
+        store.set("last_backup", u::utc_str("%Y-%m-%d %H:%M UTC") + " (" + reason + ")");
+        status("Backup written: " + f);
+        if (notify) info(this, "Backup written:\n" + f + (store.on("backup_adif") ? "\nand the log as an ADIF file beside it." : ""));
+        return true;
+    } catch (std::exception& e) {
+        status(Str("The backup failed. ") + e.what(), true);
+        if (notify) error(this, Str("The backup failed.\n") + e.what());
+        return false;
+    }
+}
+void App::backup_as() {
+    const Str p = save_file(this, "Save a backup copy", "OpenRTTY backup|*.backup|All files|*.*", "backup", backup_name(store, "copy"), store.get("backup_dir"));
+    if (p.empty()) return;
+    try { write_backup(store, p); status("Backup written: " + p); } catch (std::exception& e) { error(this, e.what()); }
+}
+void App::restore_backup() {
+    if (!off_air()) { status("Stop sending first (Esc).", true); return; }
+    const Str p = open_file(this, "Restore from a backup", "OpenRTTY backup|*.backup|All files|*.*", store.get("backup_dir").empty() ? u::data_dir() : store.get("backup_dir"));
+    if (p.empty()) return;
+    try {
+        const Backup b = read_backup(p);
+        bool contacts = false, settings = false;
+        if (!ask_restore(this, p, b, contacts, settings)) return;
+        const Str kept = undo_file(store);
+        const Settings was = store.all();
+        put_back(store, b, contacts, settings);
+        if (settings) {
+            set_theme(store.get("color_scheme"), store.on("night"));
+            engine.psk(psk());
+            settings_changed(was);
+            tune_sound(store.get("middle").empty() ? usual_middle() : store.num("middle"));
+            show_mode();
+            fill_macros();
+            contest_changed();
+            show_dials();
+        }
+        show_menu_state();
+        refresh_log();
+        call_typed();
+        info(this, Str(contacts && settings ? "The log and the settings are" : contacts ? "The log is" : "The settings are") + " back as in the backup.\n\nWhat there was before is in\n" + kept);
+    } catch (std::exception& e) { error(this, e.what()); }
+}
+
 // ---------------------------------------------------------------- tones
 bool App::inverted() { return mode_inverts(rig_.connected && !rig_.mode.empty() ? rig_.mode : side()) != store.on("reverse"); }
 Tones App::tones(double middle) {
-    const double half = store.num("shift") / 2.0;
+    const double half = this->half();
     return inverted() ? Tones{middle + half, middle - half} : Tones{middle - half, middle + half};
 }
 void App::tune_sound(double middle) {
-    const double half = store.num("shift") / 2.0;
+    const double half = this->half();
     middle_ = std::clamp(middle, 300 + half, 3300 - half);
     was_inverted_ = inverted();
     engine.tune(tones(middle_));
@@ -175,14 +308,15 @@ void App::tune_sound(double middle) {
 void App::find_signal(double about, double reach) {
     const double f = engine.find(about, store.num("shift"), reach);
     if (f) { tune_sound(f); status(u::fmt("Listening to the signal at %.0f Hz.", f)); }
-    else status("No RTTY signal is found in what the radio hears now.");
+    else if (const auto o = engine.find_other(about, reach); o.hz && store.on("auto_mode") && off_air()) set_op_mode(o.psk, o.hz, false);
+    else status(psk() ? "No PSK31 signal is found in what the radio hears now." : "No RTTY signal is found in what the radio hears now.");
 }
 // The frequency that is shown and set is the one on the radio's dial. Contacts are logged with that of the mark
 double App::dial_mhz() { return rig_.connected ? rig_.mhz : u::to_double(text(fld_["freq"])).value_or(0); }
 double App::mark_mhz() {
     if (!rig_.connected) {                                   // Freq is what the dial shows, in the mode it should be in
         const double dial = dial_mhz();
-        return dial <= 0 || store.get("method") == "fsk" ? dial : dial + (side() == "USB" ? 1 : -1) * engine.heard_tones().mark / 1e6;
+        return dial <= 0 || method() == "fsk" ? dial : dial + (side() == "USB" ? 1 : -1) * engine.heard_tones().mark / 1e6;
     }
     const double mark = engine.heard_tones().mark, sign = mode_inverts(rig_.mode) ? 1 : -1;
     if (fsk_mode(rig_.mode)) return rig_.mhz + sign * (mark - 2125) / 1e6;   // the radio shows the mark
@@ -192,7 +326,7 @@ double App::mark_mhz() {
 // the names radios have for LSB and USB with data, as in OpenLogBook's Voice Key. Each has its other side at the same place
 static const StrVec LSBS = {"LSB-D", "LSB-D1", "DATA-L", "DATA-LSB", "PKT-L", "PKTLSB", "PSK-L", "DIGL", "D-LSB", "LSB-DATA", "LSB"},
                     USBS = {"USB-D", "USB-D1", "DATA-U", "DATA-USB", "PKT-U", "PKTUSB", "PSK-U", "DIGU", "D-USB", "USB-DATA", "USB"};
-Str App::side() { return store.get("side_rule") == "USB" ? "USB" : "LSB"; }   // "BAND", which 1.5.2 had, is LSB
+Str App::side() { return psk() ? store.get("psk_side") == "LSB" ? "LSB" : "USB" : store.get("side_rule") == "USB" ? "USB" : "LSB"; }   // "BAND", which 1.5.2 had, is LSB
 Str App::same_mode(const Str& s) {
     const StrVec &from = s == "USB" ? LSBS : USBS, &to = s == "USB" ? USBS : LSBS;
     for (size_t i = 0; i < from.size(); i++)
@@ -204,7 +338,7 @@ void App::tune_radio(double dial, bool preset) {
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
     radio.set_freq(dial);
     // the sideband for sound. One chosen on the radio stays as long as the band does
-    if (store.get("method") == "fsk" || (!preset && freq_to_band(dial) == freq_to_band(rig_.mhz))) return;
+    if (method() == "fsk" || (!preset && freq_to_band(dial) == freq_to_band(rig_.mhz))) return;
     const Str m = same_mode(side());
     if (m.empty()) return;                                   // it is on that side, or in CW, FM ...
     radio.set_mode(m);
@@ -212,11 +346,11 @@ void App::tune_radio(double dial, bool preset) {
 }
 void App::net_radio() {
     if (!rig_.connected) { status("The radio is not connected.", true); return; }
-    if (!fsk_mode(rig_.mode) && !sound_mode(rig_.mode)) { status("Press Radio to RTTY first: the radio is in " + rig_.mode + ".", true); return; }
+    if (!fsk_mode(rig_.mode) && !sound_mode(rig_.mode)) { status("Press Radio to " + Str(psk() ? "PSK31" : "RTTY") + " first: the radio is in " + rig_.mode + ".", true); return; }
     const double at = mark_mhz();
     // with FSK the mark is at 2125 Hz in either case. With sound the pair of tones has its lower one there
     const bool up = fsk_mode(rig_.mode) && inverted();
-    tune_sound(2125 + store.num("shift") / 2.0 * (up ? -1 : 1));
+    tune_sound(up && !psk() ? 2125 - half() : usual_middle());
     const double t = engine.heard_tones().mark, sign = mode_inverts(rig_.mode) ? 1 : -1;
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
     radio.set_freq(at - sign * (fsk_mode(rig_.mode) ? t - 2125 : t) / 1e6);   // the signal stays, so the dial moves
@@ -224,18 +358,19 @@ void App::net_radio() {
 void App::radio_mode() {
     if (!rig_.connected) { status("The radio is not connected.", true); return; }
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
-    const bool fsk = store.get("method") == "fsk";
+    const bool fsk = method() == "fsk";
     static const StrVec F = {"RTTY", "FSK", "RTTY-L"};
     const Str way = side();
     for (auto& want : fsk ? F : way == "USB" ? USBS : LSBS)
         for (auto& m : radio.modes()) if (u::upper(m) == want) {
             if (rig_.mode == m) { status("The radio is in " + m + "."); return; }
             // the dial stays where it is. LSB and LSB-D sound the same, so a station that is heard stays too; otherwise the usual tones
-            const double dial = rig_.mhz, half = store.num("shift") / 2.0;
+            const double dial = rig_.mhz, half = this->half();
             const bool alike = !fsk && sound_mode(rig_.mode) && !fsk_mode(rig_.mode) && mode_inverts(m) == mode_inverts(rig_.mode);
             radio.set_mode(m);
             radio.set_freq(dial);                            // some radios move it with the mode
-            if (!alike) tune_sound(2125 + (fsk && mode_inverts(m) != store.on("reverse") ? -half : half));
+            if (!alike && psk()) tune_sound(1500);
+            else if (!alike) tune_sound(2125 + (fsk && mode_inverts(m) != store.on("reverse") ? -half : half));
             status("The radio is set to " + m + ".");
             return;
         }
@@ -243,15 +378,16 @@ void App::radio_mode() {
 }
 void App::sideband(const Str& s) {
     if (engine.sending()) { status("The radio is transmitting.", true); return; }
-    set_option("side_rule", s);
-    if (store.get("method") == "fsk") status("FSK uses the radio's RTTY mode. The sideband is for sound: Settings > Keying.");
+    set_option(psk() ? "psk_side" : "side_rule", s);
+    if (method() == "fsk") status("FSK uses the radio's RTTY mode. The sideband is for sound: Settings > Keying.");
     else if (rig_.connected) radio_mode();
 }
 
 // ---------------------------------------------------------------- what comes in
 void App::tick() {
     const bool sending = engine.sending();
-    for (auto& h : engine.take_text()) received(h.c, false);
+    for (auto& h : engine.take_text()) received(h.c == '\r' && psk() ? '\n' : h.c, false);   // some PSK31 programs send only that
+    if (const auto o = engine.other(); o && o->psk != psk() && may_switch()) set_op_mode(o->psk, o->hz, false);
     for (char c : engine.take_sent()) received(c, true);
     if (was_sending_ && !sending) {
         if (word_.size()) word_.clear();
@@ -269,6 +405,7 @@ void App::tick() {
         set_text(tx_btn_, "Transmit (Ctrl+T)");
         if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", theme.text); lines_ = 1; }
     }
+    if (sending) hold_until_ = std::max(hold_until_, u::mono_seconds() + 60);   // an answer may come
     if (sending) { const Str n = engine.send_note(); if (!n.empty()) { status(n, engine.note_bad()); tx_note = n; } }
     if (sending != was_sending_) { was_sending_ = sending; last_status_ = 0; slow_tick(); }
     if (again_ && !sending) { again_ = false; send_message(); }
@@ -290,9 +427,9 @@ void App::tick() {
     }
 }
 void App::received(char c, bool own) {
-    if (c == '\r' || c == '\a') return;
+    if (c != '\n' && (c < ' ' || c == 127)) { if (c == '\b' && !lines_ && psk() && !own) rub_out(); return; }
     const COLORREF col = own ? ink(RGB(0xb2, 0x3b, 0x3b)) : theme.text;
-    const bool part = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/';
+    const bool part = (c >= 'A' && c <= 'Z') || (psk() && c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '/';
     if (!part && !own) word_done();
     if (c == '\n') {
         if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", col); lines_ = 1; }   // no empty lines: most messages begin and end with a new line
@@ -304,6 +441,17 @@ void App::received(char c, bool own) {
     add_text(Str(1, c), col);
     if (part && !own) word_ += c;
     if (word_.size() > 20) word_.clear();
+}
+void App::rub_out() {                                        // PSK31 has a backspace: the other operator took a letter back
+    CHARRANGE was, r;
+    SendMessageW(rx_, EM_EXGETSEL, 0, (LPARAM)&was);
+    GETTEXTLENGTHEX q{GTL_NUMCHARS | GTL_PRECISE, 1200};
+    r.cpMax = (LONG)SendMessageW(rx_, EM_GETTEXTLENGTHEX, (WPARAM)&q, 0);
+    r.cpMin = std::max(0L, r.cpMax - 1);
+    SendMessageW(rx_, EM_EXSETSEL, 0, (LPARAM)&r);
+    SendMessageW(rx_, EM_REPLACESEL, FALSE, (LPARAM)L"");
+    if (was.cpMin != was.cpMax) SendMessageW(rx_, EM_EXSETSEL, 0, (LPARAM)&was);
+    if (!word_.empty()) word_.pop_back();
 }
 void App::clear_text() {
     set_text(rx_, "");
@@ -327,7 +475,7 @@ void App::copy_text() {
     status("All of the text is copied: " + u::commas((long long)std::count(t.begin(), t.end(), '\n') + (t.back() != '\n')) + " lines.");
 }
 void App::word_done() {   // callsigns stand out, and tell whether they were worked before
-    const Str w = std::exchange(word_, "");
+    const Str w = u::upper(std::exchange(word_, ""));
     if (!looks_like_call(w) || w == u::upper(store.get("station_callsign"))) return;
     const Str band = freq_to_band(u::fmt("%.6f", dial_mhz()));
     const bool worked = !dupe(w, band).empty();
@@ -341,12 +489,12 @@ void App::clicked_word(LPARAM at) {
     wchar_t b[64] = L"";
     TEXTRANGEW r{{from, i + 24}, b};
     const LONG n = (LONG)SendMessageW(rx_, EM_GETTEXTRANGE, 0, (LPARAM)&r);
-    auto part = [](wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'/'; };
+    auto part = [](wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'/'; };
     LONG a = i - from, z = a;
     if (a >= n || !part(b[a])) return;
     while (a > 0 && part(b[a - 1])) a--;
     while (z < n && part(b[z])) z++;
-    use_word(u::N(std::wstring(b + a, b + z)));
+    use_word(u::upper(u::N(std::wstring(b + a, b + z))));
 }
 void App::use_word(const Str& w) {   // a click on a word puts it in the box where it belongs
     const Contest& c = contest();
@@ -370,8 +518,8 @@ void App::use_word(const Str& w) {   // a click on a word puts it in the box whe
 
 // ---------------------------------------------------------------- the dials
 void App::show_dials() {
-    const bool fsk = store.get("method") == "fsk";           // the radio makes the tones itself
-    out_dial_.show(store.num("level"), !fsk);
+    const bool fsk = method() == "fsk";           // the radio makes the tones itself
+    out_dial_.show(store.num(level_key()), !fsk);
     set_text(out_lbl_, "Output\n" + (fsk ? Str("FSK") : std::to_string(out_dial_.value()) + " %"));
     const double at = u::mono_seconds();
     int v = in_level_ ? in_level_->volume() : -1;
@@ -390,7 +538,7 @@ void App::show_dials() {
     show_preset();
 }
 // The switch with six positions keeps the three levels together, for bands or antennas or radios that need others
-std::array<int, 3> App::levels() const { return {std::max(1, store.num("level")), in_level_ && in_win_ >= 0 ? in_set_ : -1, sq_dial_.value()}; }
+std::array<int, 3> App::levels() const { return {std::max(1, store.num(level_key())), in_level_ && in_win_ >= 0 ? in_set_ : -1, sq_dial_.value()}; }
 std::optional<std::array<int, 3>> App::preset(int at) const {
     const StrVec v = u::split(store.get("preset" + std::to_string(at + 1)), ',');
     if (v.size() != 3) return {};
@@ -446,7 +594,7 @@ void App::preset_kept(int at) {
 void App::output_turned(int v, bool done) {
     engine.send_level(v);                                    // at once, also on the air
     set_text(out_lbl_, "Output\n" + std::to_string(v) + " %");
-    if (done) keep_dials({{"level", std::to_string(std::max(1, v))}});
+    if (done) keep_dials({{level_key(), std::to_string(std::max(1, v))}});
 }
 void App::keep_dials(const Settings& v) {
     store.put(v);
@@ -520,7 +668,10 @@ void App::slow_tick() {
     } else set_text(rig_lbl_, !now.on ? "No radio control: Freq is what you type" : now.error.empty() ? "Connecting to the radio..." : now.error);
 
     const Tones t = engine.heard_tones();
-    set_text(tone_lbl_, u::fmt("M %4.0f  S %4.0f Hz", t.mark, t.space));
+    set_text(tone_lbl_, psk() ? u::fmt("PSK31  %4.0f Hz", t.mark) : u::fmt("M %4.0f  S %4.0f Hz", t.mark, t.space));
+    engine.watch(may_switch());
+    if (const Str p = engine.record_problem(); !p.empty()) status(p, true);
+    show_record();
     if (!store.on("tx_lock")) tx_middle_ = t.middle();
     receive_options();
     set_text(clock_, u::utc_str("UTC %Y-%m-%d  %H:%M:%S"));
@@ -541,7 +692,7 @@ void App::slow_tick() {
     if (o.net) last_told_.clear();
     const double at = u::mono_seconds();
     if (waiting && at - last_retry_ > 20) { last_retry_ = at; hand_over_waiting(); }
-    if (o.udp_on && at - last_status_ > 5) { last_status_ = at; olb.status(dial, u::upper(u::trim(text(fld_["call"]))), sending); }
+    if (o.udp_on && at - last_status_ > 5) { last_status_ = at; olb.status(dial, u::upper(u::trim(text(fld_["call"]))), sending, psk() ? "PSK31" : "RTTY"); }
     if (!c.key.empty() && !contest_log_.empty() && contest_log_ != contest_log(c, u::to_epoch(u::utc_now()))) contest_changed();   // the next session began
     if (at > status_until_ && status_until_ > 0 && !sending) {
         status_until_ = 0;
@@ -565,22 +716,22 @@ bool App::can_transmit() {
 }
 Str App::cannot_transmit() {
     if (u::trim(store.get("station_callsign")).empty()) return "Enter your callsign first: Settings > Station.";
-    const bool fsk = store.get("method") == "fsk";
+    const bool fsk = method() == "fsk";
     const Str p = radio.line_problem();
     if (!p.empty()) return p;
     if (rig_.on && !rig_.connected && store.get("ptt") == "cat") return "The radio is not connected.";
     if (rig_.connected && !rig_.mode.empty()) {
         if (fsk && !fsk_mode(rig_.mode)) return "FSK needs the radio in RTTY, and it is in " + rig_.mode + ". Press Radio to RTTY.";
-        if (!fsk && !sound_mode(rig_.mode)) return "Sound is sent in LSB-D or USB-D, and the radio is in " + rig_.mode + ". Press Radio to RTTY.";
+        if (!fsk && !sound_mode(rig_.mode)) return "Sound is sent in LSB-D or USB-D, and the radio is in " + rig_.mode + ". Press Radio to " + (psk() ? "PSK31" : "RTTY") + ".";
     }
     return "";
 }
 Str App::air_test(const Str& out, int level) {
-    if (store.get("method") == "fsk") return "With FSK the radio makes the tones itself: there is no sound level.";
+    if (method() == "fsk") return "With FSK the radio makes the tones itself: there is no sound level.";
     if (engine.sending()) return "The radio is transmitting already.";
     const Str p = cannot_transmit(), call = u::upper(u::trim(store.get("station_callsign")));
     if (!p.empty()) return p;
-    Settings s = store.all();
+    Settings s = tx_settings();
     s["level"] = std::to_string(level);
     s["diddle"] = "1";
     s["tx_limit"] = "60";
@@ -598,7 +749,7 @@ void App::air_test_ends() {
 }
 void App::transmit(const Str& text, bool stay) {
     if (!can_transmit()) return;
-    if (!engine.send(store.all(), store.get("sound_out"), tones(tx_middle_), {text, stay})) return;
+    if (!engine.send(tx_settings(), store.get("sound_out"), tones(tx_middle_), {text, stay})) return;
     was_sending_ = true;
     status("Sending.");
     if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", theme.text); lines_ = 1; }
@@ -662,7 +813,7 @@ void App::toggle_tune() {
     engine.tune_signal(true);
     tuning_ = true;
     tune_until_ = u::mono_seconds() + 15;
-    status("The mark is on the air for 15 seconds. Esc stops it.");
+    status(psk() ? "The idle signal of PSK31 is on the air for 15 seconds. Esc stops it." : "The mark is on the air for 15 seconds. Esc stops it.");
 }
 // The typing box gives its letters one at a time, so that a mistake can be corrected until it is sent. What went out turns grey.
 void App::feed_typed() {
@@ -707,15 +858,15 @@ Str App::expand(const Str& t0, bool& log, bool& clear) {
     if (!c.key.empty() && !c.rst) rst.clear();
     const Str name = u::split(u::get(s, "my_name") + " ", ' ')[0];
     const std::vector<std::pair<Str, Str>> v = {{"{MYCALL}", u::get(s, "station_callsign")}, {"{CALL}", u::trim(text(fld_["call"]))}, {"{RST}", rst.empty() && c.rst ? "599" : rst},
-        {"{EXCH}", exchange()}, {"{NR}", u::fmt("%03d", store.num("next_nr"))}, {"{NAME}", u::trim(text(fld_["name"]))}, {"{MYNAME}", name}, {"{MYQTH}", u::get(s, "my_qth")},
+        {"{EXCH}", exchange()}, {"{NR}", u::fmt("%03d", store.num("next_nr"))}, {"{NAME}", psk() ? u::title(u::lower(u::trim(text(fld_["name"])))) : u::trim(text(fld_["name"]))}, {"{MYNAME}", name}, {"{MYQTH}", u::get(s, "my_qth")},
         {"{MYSTATE}", u::get(s, "my_state")}, {"{GRID}", u::get(s, "my_gridsquare").substr(0, 6)}, {"{RIG}", u::get(s, "my_rig")}, {"{ANT}", u::get(s, "my_antenna")},
         {"{POWER}", u::trim(text(fld_["pwr"]))}, {"{ZONE}", u::get(s, "my_zone")}, {"{LOG}", ""}, {"{CLEAR}", ""}};
     for (auto& [k, x] : v) t = u::replace_all(u::replace_all(t, k, x), u::lower(k), x);
     while (u::contains(t, "  ")) t = u::replace_all(t, "  ", " ");
-    return u::upper(t);
+    return psk() ? t : u::upper(t);
 }
 Str App::preview(int i) {
-    const Macro m = macro(store, std::clamp(store.num("bank"), 0, 2), i);
+    const Macro m = macro(store, std::clamp(store.num(bank_key()), 0, 3), i);
     Str t0 = m.text;
     if (u::trim(text(fld_["call"])).empty()) t0 = u::replace_all(u::replace_all(t0, "{CALL}", "[callsign]"), "{call}", "[callsign]");
     bool log, clear;
@@ -725,7 +876,7 @@ Str App::preview(int i) {
     return t.empty() ? Str("(no message)") : t;
 }
 void App::press(int i) {
-    const Macro m = macro(store, std::clamp(store.num("bank"), 0, 2), i);
+    const Macro m = macro(store, std::clamp(store.num(bank_key()), 0, 3), i);
     if (m.text.empty()) return;
     if (tuning_) { status("The steady tone is on the air. Esc stops it.", true); return; }
     if (u::icontains(m.text, "{CALL}") && u::trim(text(fld_["call"])).empty()) { status("Enter a callsign first.", true); SetFocus(fld_["call"]); return; }
@@ -840,7 +991,7 @@ std::vector<Row> App::contest_contacts() {
 Str App::dupe(const Str& call, const Str& band) {
     if (contest().key.empty()) {
         const Str today = u::utc_str("%Y%m%d");
-        for (auto& q : store.contacts) if (u::get(q, "call") == call && u::get(q, "band") == band && u::get(q, "qso_date") == today) return "DUPE today";
+        for (auto& q : store.contacts) if (u::get(q, "call") == call && u::get(q, "band") == band && u::get(q, "qso_date") == today && u::get(q, "mode") == (psk() ? "PSK" : "RTTY")) return "DUPE today";
         return "";
     }
     for (auto& q : contest_contacts()) if (u::get(q, "call") == call && u::get(q, "band") == band) return "DUPE " + fmt_time(u::get(q, "time_on"));
@@ -860,7 +1011,8 @@ Row App::form_row() {
     const double f = mark_mhz();
     if (f > 0) q["freq"] = u::fmt("%.6f", f);
     q["band"] = f > 0 ? freq_to_band(f) : Str();
-    q["mode"] = "RTTY";
+    q["mode"] = psk() ? "PSK" : "RTTY";
+    if (psk()) q["submode"] = "PSK31";
     if (c.rst) { q["rst_sent"] = get("rst_sent"); q["rst_rcvd"] = get("rst_rcvd"); }
     q["name"] = get("name");
     q["gridsquare"] = get("grid");
@@ -931,7 +1083,7 @@ void App::refresh_log() {
         auto& q = *it;
         auto g = [&](const char* k) { return u::get(q, k); };
         const Str st = g("_state"), sent = u::trim(g("stx") + " " + (g("stx").empty() ? g("stx_string") : Str())), got = u::trim(g("srx") + " " + g("srx_string"));
-        rows.push_back({fmt_date(g("qso_date")), fmt_time(g("time_on")), g("call"), g("band"), fmt_freq(g("freq")), g("rst_sent"), g("rst_rcvd"), sent, got, g("name"), g("state"), g("contest_id"),
+        rows.push_back({fmt_date(g("qso_date")), fmt_time(g("time_on")), g("call"), g("band"), g("submode").empty() ? g("mode") : g("submode"), fmt_freq(g("freq")), g("rst_sent"), g("rst_rcvd"), sent, got, g("name"), g("state"), g("contest_id"),
                         st == "sent" ? (g("_to").empty() ? Str("sent") : g("_to")) : st == "wait" ? Str("waiting") : Str("only here")});
         ids.push_back(u::to_int(g("_id")).value_or(0));
     }
@@ -992,6 +1144,7 @@ bool App::pre_translate(MSG& m) {
     if (vk == VK_ESCAPE) { if (engine.sending()) stop_sending(); else clear_form(); return true; }
     if (ctrl && !alt && vk == 'T') { toggle_transmit(); return true; }
     if (ctrl && !alt && vk == 'F') { find_signal(middle_, 1200); return true; }
+    if (ctrl && !alt && vk == 'M') { set_op_mode(!psk(), 0, true); return true; }
     if (ctrl && !alt && vk == 'N') { net_radio(); return true; }
     if (vk == VK_RETURN && m.hwnd != txbox_) {
         if (m.hwnd == fld_["freq"]) {
@@ -1005,6 +1158,7 @@ bool App::pre_translate(MSG& m) {
 LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NOTIFY && ((NMHDR*)lp)->code == TTN_GETDISPINFOW) {   // the mouse rests on a message key: with what is in the form now
         for (int i = 0; i < MACROS; i++) if ((HWND)((NMHDR*)lp)->idFrom == macro_[i]) { tip_ = u::W(preview(i)); ((NMTTDISPINFOW*)lp)->lpszText = tip_.data(); return 0; }
+        if (auto it = hints_.find((HWND)((NMHDR*)lp)->idFrom); it != hints_.end()) { tip_ = u::W(it->second); ((NMTTDISPINFOW*)lp)->lpszText = tip_.data(); return 0; }
     }
     if (msg == WM_ENDSESSION && wp) {                        // Windows closes: off the air, and the radio gets its own power back
         engine.stop_send();

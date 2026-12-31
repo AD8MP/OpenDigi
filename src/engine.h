@@ -1,11 +1,14 @@
 // Listening and sending. A thread takes the sound of the radio, decodes it and makes the picture of the band; another one sends.
 #pragma once
 #include "modem.h"
+#include "psk.h"
+#include "wavfile.h"
 #include "radio.h"
 #include "shared/util.h"
 #include <atomic>
 #include <deque>
 #include <mutex>
+#include <optional>
 
 struct Tones { double mark = 2125, space = 2295; double middle() const { return (mark + space) / 2; } };
 
@@ -19,13 +22,27 @@ public:
     void tune(Tones t);                                       // where to listen
     Tones heard_tones();                                      // with the correction of the AFC
     void options(bool afc, double squelch) { afc_ = afc; squelch_ = squelch; }
+    void replay() { replay_ = true; retune_ = true; }         // the last seconds once more: what came before the signal was found
+    void psk(bool on) { psk_ = on; retune_ = true; }          // PSK31 in place of RTTY; Tones then have the same place twice
+    // The other mode, when this one hears nothing for a while: looked for once a second. Each is told once
+    struct Other { bool psk = false; double hz = 0; };
+    void watch(bool on) { watch_ = on; }
+    std::optional<Other> other();
+    Other find_other(double about, double reach);
+    Other what(double hz);                                    // clicked there: which of the two is it? hz 0: neither
     std::vector<rtty::Heard> take_text();
     std::vector<std::vector<float>> take_rows();              // of the spectrum
-    std::vector<rtty::Decoder::Cross> cross();
+    std::vector<rtty::Decoder::Cross> cross();                // with PSK31 the last symbols: up is steady, down a reversal
     double find(double about, double shift, double reach);     // the middle of a signal
     void input_gain(double g) { gain_ = g; }                  // 0 to 1, after what Windows does
     void speaker(double volume, bool squelched) { spk_ = volume; spk_sq_ = squelched; }   // 0 to 1: what the radio hears, on the speakers
     Str speaker_problem();
+    // the sound of the radio in a WAV file, as it comes in, without the Input dial
+    void record(const Str& path, const Str& about);           // throws
+    Str record_end();                                         // the file, or "" when there was none
+    bool recording() const { return recording_; }
+    double recorded() const { return recorded_; }             // seconds
+    Str record_problem();                                     // once: it stopped by itself
     double level() const { return level_; }                   // loudest, 0 to 1
     double quality() const { return quality_; }
     bool receiving() const { return receiving_; }
@@ -53,9 +70,16 @@ private:
     Radio& radio_;
     std::thread rx_, tx_;
     std::mutex mx_;
-    std::atomic<bool> stop_rx_{false}, afc_{true}, retune_{false}, receiving_{false};
+    std::atomic<bool> stop_rx_{false}, afc_{true}, retune_{false}, replay_{false}, receiving_{false};
     std::atomic<double> squelch_{0.6}, level_{0}, quality_{0}, send_level_{50}, gain_{1}, spk_{0};
-    std::atomic<bool> spk_sq_{false};
+    std::atomic<bool> spk_sq_{false}, psk_{false}, watch_{false}, recording_{false};
+    std::atomic<double> recorded_{0};
+    std::unique_ptr<WavFile> wav_;
+    Str wav_problem_;
+    std::vector<float> past_;                                 // the last seconds of sound
+    std::vector<float> past(double seconds);
+    rtty::Settings modem_;
+    std::optional<Other> other_;
     Tones want_, now_;
     std::vector<rtty::Heard> text_;
     std::vector<std::vector<float>> rows_;

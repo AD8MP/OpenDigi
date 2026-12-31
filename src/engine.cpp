@@ -21,6 +21,7 @@ static snd::Device device(bool input, const Str& id) {
     if (id.empty()) throw snd::SoundError("Choose the sound " + Str(input ? "input" : "output") + " of the radio in Settings > Sound");
     throw snd::SoundError("The sound " + Str(input ? "input" : "output") + " of the radio is not there. Is it connected and turned on?");
 }
+static const double QUIET = 5;                                // seconds without a signal before the other mode is looked for
 struct Com { Com() { CoInitializeEx(nullptr, COINIT_MULTITHREADED); } ~Com() { CoUninitialize(); } };
 
 // ---------------------------------------------------------------- receive
@@ -40,7 +41,42 @@ Tones Engine::heard_tones() { std::lock_guard<std::mutex> g(mx_); return now_; }
 std::vector<rtty::Heard> Engine::take_text() { std::lock_guard<std::mutex> g(mx_); return std::exchange(text_, {}); }
 std::vector<std::vector<float>> Engine::take_rows() { std::lock_guard<std::mutex> g(mx_); return std::exchange(rows_, {}); }
 std::vector<rtty::Decoder::Cross> Engine::cross() { std::lock_guard<std::mutex> g(mx_); return cross_; }
-double Engine::find(double about, double shift, double reach) { std::lock_guard<std::mutex> g(mx_); return spec_ ? spec_->find(about, shift, reach) : 0; }
+double Engine::find(double about, double shift, double reach) {
+    if (psk_) { std::lock_guard<std::mutex> g(mx_); return spec_ ? psk::find(past(4), *spec_, about, reach).hz : 0; }
+    std::lock_guard<std::mutex> g(mx_);
+    return spec_ ? spec_->find(about, shift, reach) : 0;
+}
+std::vector<float> Engine::past(double seconds) { return {past_.end() - (long)std::min(past_.size(), (size_t)(seconds * rtty::Decoder::RATE)), past_.end()}; }
+std::optional<Engine::Other> Engine::other() { std::lock_guard<std::mutex> g(mx_); return std::exchange(other_, {}); }
+Engine::Other Engine::what(double hz) {
+    std::lock_guard<std::mutex> g(mx_);
+    if (!spec_) return {};
+    if (const auto f = rtty::find_sure(past(4), *spec_, modem_, hz, modem_.shift / 2 + 20); f.hz) return {false, f.hz};
+    const auto f = psk::find(past(4), *spec_, hz, 45);
+    return {true, f.hz};
+}
+Engine::Other Engine::find_other(double about, double reach) {
+    std::lock_guard<std::mutex> g(mx_);
+    if (!spec_) return {};
+    return {!psk_, (psk_ ? rtty::find_sure(past(4), *spec_, modem_, about, reach) : psk::find(past(4), *spec_, about, reach)).hz};
+}
+// ---- the recording
+void Engine::record(const Str& path, const Str& about) {
+    auto w = std::make_unique<WavFile>(path, rtty::Decoder::RATE, about, u::utc_str("%Y-%m-%d %H:%M:%S UTC"));
+    std::lock_guard<std::mutex> g(mx_);
+    wav_ = std::move(w);
+    wav_problem_.clear();
+    recorded_ = 0;
+    recording_ = true;
+}
+Str Engine::record_end() {
+    std::lock_guard<std::mutex> g(mx_);
+    const Str p = wav_ ? wav_->path() : Str();
+    wav_.reset();
+    recording_ = false;
+    return p;
+}
+Str Engine::record_problem() { std::lock_guard<std::mutex> g(mx_); return std::exchange(wav_problem_, {}); }
 Str Engine::speaker_problem() { std::lock_guard<std::mutex> g(mx_); return spk_problem_; }
 Str Engine::listen_problem() { std::lock_guard<std::mutex> g(mx_); return rx_problem_; }
 
@@ -52,44 +88,70 @@ void Engine::hear(Settings s, Str id) {
         try {
             snd::Recorder in(device(true, id), RATE, 50, 120);   // 6 seconds: nothing is lost while the computer is busy
             Tones t;
-            { std::lock_guard<std::mutex> g(mx_); rx_problem_.clear(); t = want_; retune_ = false; spec_ = std::make_unique<rtty::Spectrum>(); }
+            { std::lock_guard<std::mutex> g(mx_); rx_problem_.clear(); t = want_; retune_ = false; spec_ = std::make_unique<rtty::Spectrum>(); past_.clear(); modem_ = modem_settings(s); }
             rtty::Decoder d(modem_settings(s), t.mark, t.space);
+            psk::Decoder p(t.middle());
+            double heard_at = u::mono_seconds(), look_at = 0;
+            Other seen;                                              // must be there twice
             snd::Samples got, heard;
             Speaker speaker(RATE, id, u::get(s, "sound_out"));
             std::vector<float> f;
-            bool muted = false;
+            bool muted = false, again = false;
             while (!stop_rx_) {
                 int peak = 0;
                 in.take(got, peak);
                 if (got.size() > (size_t)RATE * 20) got.erase(got.begin(), got.end() - RATE);   // the computer slept. A shorter delay is made good: decoding is much faster than the sound
                 in.lost = false;
-                if (retune_.exchange(false)) { { std::lock_guard<std::mutex> g(mx_); t = want_; } d.tune(t.mark, t.space); }
-                d.afc = afc_;
-                d.squelch = squelch_;
+                if (retune_.exchange(false)) { { std::lock_guard<std::mutex> g(mx_); t = want_; } d.tune(t.mark, t.space); p.tune(t.middle()); heard_at = u::mono_seconds(); seen = {}; again = replay_.exchange(false) && !sending_; }
+                const bool psk31 = psk_;
+                d.afc = p.afc = afc_;
+                d.squelch = p.squelch = squelch_;
+                if (again) { std::lock_guard<std::mutex> g(mx_); const auto q = past(6); if (psk31) p.feed(q.data(), q.size()); else d.feed(q.data(), q.size()); again = false; }
                 if (got.empty()) { Sleep(15); continue; }
                 const double gain = gain_;
                 level_ = std::max(gain * peak / 32768.0, level_ * 0.85);
                 f.resize(got.size());
                 for (size_t i = 0; i < f.size(); i++) f[i] = (float)(gain * got[i] / 32768.0);
+                if (recording_) {
+                    std::lock_guard<std::mutex> g(mx_);
+                    if (wav_) try { wav_->put(got.data(), got.size()); recorded_ = wav_->seconds(); }
+                    catch (std::exception& e) { wav_problem_ = e.what(); wav_.reset(); recording_ = false; }
+                }
                 heard.swap(got);
                 got.clear();
                 if (sending_) muted = true;                          // our own signal is not decoded, but it is seen
                 else {
-                    if (muted) { d.tune(d.mark(), d.space()); muted = false; }
-                    d.feed(f.data(), f.size());
+                    if (muted) { d.tune(d.mark(), d.space()); p.tune(p.middle()); muted = false; }
+                    if (psk31) p.feed(f.data(), f.size());
+                    else d.feed(f.data(), f.size());
                 }
-                const Str quiet = speaker.play(heard, spk_, !sending_ && (!spk_sq_ || d.receiving()));   // not our own signal
+                const Str quiet = speaker.play(heard, spk_, !sending_ && (!spk_sq_ || (psk31 ? p.receiving() : d.receiving())));   // not our own signal
                 std::lock_guard<std::mutex> g(mx_);
                 spk_problem_ = quiet;
                 spec_->feed(f.data(), f.size());
                 for (auto& r : spec_->rows) rows_.push_back(std::move(r));
                 spec_->rows.clear();
                 if (rows_.size() > 200) rows_.erase(rows_.begin(), rows_.end() - 200);
-                for (auto& h : d.take()) if (h.c) text_.push_back(h);
-                cross_.assign(d.cross.begin(), d.cross.end());
-                if (!retune_) now_ = {d.mark(), d.space()};
-                quality_ = d.quality();
-                receiving_ = d.receiving() && !sending_;
+                for (auto& h : psk31 ? p.take() : d.take()) if (h.c) text_.push_back(h);
+                if (psk31) { cross_.clear(); for (auto& x : p.points) cross_.push_back({x.x, x.y}); }
+                else cross_.assign(d.cross.begin(), d.cross.end());
+                if (!retune_) now_ = psk31 ? Tones{p.middle(), p.middle()} : Tones{d.mark(), d.space()};
+                quality_ = psk31 ? p.quality() : d.quality();
+                receiving_ = (psk31 ? p.receiving() : d.receiving()) && !sending_;
+                // the last seconds, and the other mode in them
+                if (sending_) past_.clear();
+                else past_.insert(past_.end(), f.begin(), f.end());
+                if (past_.size() > (size_t)RATE * 6) past_.erase(past_.begin(), past_.end() - RATE * 5);
+                const double at = u::mono_seconds();
+                if (receiving_ || sending_ || !watch_ || retune_) { heard_at = at; seen = {}; other_.reset(); }
+                else if (at - heard_at > QUIET && at > look_at && past_.size() >= (size_t)RATE * 4) {
+                    look_at = at + 1;
+                    const double here = now_.middle();
+                    const auto sound = past(4);
+                    const psk::Found o = psk31 ? rtty::find_sure(sound, *spec_, modem_, here, 3000) : psk::find(sound, *spec_, here, 3000);
+                    if (o.hz && seen.hz && std::abs(o.hz - seen.hz) < 12) other_ = Other{!psk31, o.hz};
+                    seen = {!psk31, o.hz};
+                }
             }
         } catch (std::exception& e) {
             { std::lock_guard<std::mutex> g(mx_); rx_problem_ = e.what(); }
@@ -163,7 +225,8 @@ private:
 void Engine::talk(Settings s, Str id, Tones t) {
     Com com;
     const rtty::Settings m = modem_settings(s);
-    const bool fsk = u::get(s, "method") == "fsk", diddle = u::get(s, "diddle") == "1";
+    const bool psk31 = u::get(s, "op_mode") == "PSK31";
+    const bool fsk = !psk31 && u::get(s, "method") == "fsk", diddle = u::get(s, "diddle") == "1";
     const double limit = std::clamp(u::to_double(u::get(s, "tx_limit")).value_or(300), 10.0, 1800.0);
     const double delay = std::clamp(u::to_double(u::get(s, "tx_delay")).value_or(80), 0.0, 2000.0) / 1000;
     bool keyed = false;
@@ -225,6 +288,7 @@ void Engine::talk(Settings s, Str id, Tones t) {
             const double t0 = u::mono_seconds();
             while (!quit_ && u::mono_seconds() - t0 < delay) Sleep(5);
             rtty::Modulator mod(RATE, m, t.mark, t.space);
+            psk::Modulator pmod(RATE, t.middle());
             std::vector<float> f;
             auto level = [&]() { return 320 * std::clamp((double)send_level_, 1.0, 100.0); };
             double gain = level();
@@ -236,8 +300,11 @@ void Engine::talk(Settings s, Str id, Tones t) {
                 out.put(p.data(), p.size());
                 f.clear();
             };
-            mod.start(f, 0.06);
-            for (int i = 0; i < lead; i++) mod.code(rtty::LTRS, f);
+            if (psk31) pmod.start(f, 1.2);
+            else {
+                mod.start(f, 0.06);
+                for (int i = 0; i < lead; i++) mod.code(rtty::LTRS, f);
+            }
             // after a second of sound: does it arrive?
             auto check = [&]() {
                 if (look < 0) return;
@@ -252,6 +319,17 @@ void Engine::talk(Settings s, Str id, Tones t) {
             };
             while (!quit_ && !over()) {
                 while (f.empty() && out.queued() > 0.22 && !quit_) { check(); Sleep(4); }
+                if (psk31) {                                  // letters, or reversals while there are none
+                    char c = 0;
+                    if (!carrier_) { std::lock_guard<std::mutex> g(mx_); if (!queue_.empty()) { c = queue_.front(); queue_.pop_front(); } }
+                    if (!c && !carrier_ && !stay_) break;
+                    if (c == '\n') pmod.put('\r', f);
+                    if (c) pmod.put((unsigned char)c, f);
+                    if (f.empty()) pmod.idle(f, 2);
+                    play();
+                    if (c) { std::lock_guard<std::mutex> g(mx_); sent_ += c; }
+                    continue;
+                }
                 if (carrier_) { mod.idle(f, 0.05); play(); continue; }
                 char c;
                 const int x = next(c);
@@ -263,8 +341,8 @@ void Engine::talk(Settings s, Str id, Tones t) {
                 went(c);
             }
             if (!quit_) {
-                mod.idle(f, 0.03);
-                mod.finish(f);
+                if (psk31) pmod.finish(f);
+                else { mod.idle(f, 0.03); mod.finish(f); }
                 f.insert(f.end(), RATE / 50, 0.0f);
                 play();
                 out.flush();
@@ -302,9 +380,10 @@ Str Engine::try_output(const Settings& s, const Str& id, Tones t) {
         rtty::Encoder enc;
         std::vector<float> f;
         const float gain = (float)(32000 * std::clamp(u::to_double(u::get(s, "level")).value_or(50), 1.0, 100.0) / 100);
-        mod.start(f, 0.06);
-        for (char c : Str("RYRYRYRYRYRYRYRY")) for (uint8_t x : enc.put(c, m)) mod.code(x, f);
-        mod.finish(f);
+        if (u::get(s, "op_mode") == "PSK31") { psk::Modulator p(RATE, t.middle()); p.start(f, 2); p.finish(f); }
+        else mod.start(f, 0.06);
+        if (u::get(s, "op_mode") != "PSK31") for (char c : Str("RYRYRYRYRYRYRYRY")) for (uint8_t x : enc.put(c, m)) mod.code(x, f);
+        if (u::get(s, "op_mode") != "PSK31") mod.finish(f);
         std::vector<int16_t> p(f.size());
         for (size_t i = 0; i < f.size(); i++) p[i] = (int16_t)(f[i] * gain);
         out.put(p.data(), p.size());

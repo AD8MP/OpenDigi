@@ -29,7 +29,7 @@ struct Olb {
     void log_contest(const Str& log, const Row& q);   // -> logged; not twice, also when the answer to the first time was lost
     void watch_contest(const Str& log);     // -> contest_rows, now and when they change. "": none
     void ask_previous(const Str& call);     // -> previous
-    void status(double mhz, const Str& call, bool sending);   // what OpenLogBook puts in New Contact
+    void status(double mhz, const Str& call, bool sending, const Str& mode);   // what OpenLogBook puts in New Contact
 private:
     void loop(std::map<Str, Str> settings);
     void add(std::function<void()> f);
@@ -45,5 +45,5 @@ private:
     int gen_ = 0;
 };
 // for tests: the datagrams
-Str udp_status(double mhz, const Str& call, bool sending, const Str& mycall, const Str& grid);
+Str udp_status(double mhz, const Str& call, bool sending, const Str& mycall, const Str& grid, const Str& mode);
 Str udp_logged(const Row& q);

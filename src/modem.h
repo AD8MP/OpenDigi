@@ -124,6 +124,7 @@ public:
     static constexpr int LINES = 1366;
     // the pair of tones nearest to `about` (their middle), within `reach` Hz. 0: none
     double find(double about, double shift, double reach) const;
+    std::vector<double> humps(double width, double from, double to) const;   // the middles of signals about so wide, or narrower
 private:
     int hop_, since_ = 0;
     std::vector<float> ring_, window_;

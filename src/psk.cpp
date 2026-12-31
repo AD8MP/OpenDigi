@@ -1,0 +1,205 @@
+#include "psk.h"
+#include <algorithm>
+#include <cmath>
+
+namespace psk {
+static const double PI = 3.14159265358979323846;
+static const double CUT = 23, KEEP = 0.5;                    // Hz of the narrow filter; how much the symbols before count. Both tried out in noise and fading
+
+// ---------------------------------------------------------------- Varicode, as in the ARRL's PSK31 specification: often used letters are short,
+// none has two zeros together, and two zeros are the gap between them. Each number is the bits, the first one sent highest
+static const uint16_t CODES[128] = {
+    0x2ab, 0x2db, 0x2ed, 0x377, 0x2eb, 0x35f, 0x2ef, 0x2fd, 0x2ff, 0xef, 0x1d, 0x36f, 0x2dd, 0x1f, 0x375, 0x3ab,
+    0x2f7, 0x2f5, 0x3ad, 0x3af, 0x35b, 0x36b, 0x36d, 0x357, 0x37b, 0x37d, 0x3b7, 0x355, 0x35d, 0x3bb, 0x2fb, 0x37f,
+    0x1, 0x1ff, 0x15f, 0x1f5, 0x1db, 0x2d5, 0x2bb, 0x17f, 0xfb, 0xf7, 0x16f, 0x1df, 0x75, 0x35, 0x57, 0x1af,
+    0xb7, 0xbd, 0xed, 0xff, 0x177, 0x15b, 0x16b, 0x1ad, 0x1ab, 0x1b7, 0xf5, 0x1bd, 0x1ed, 0x55, 0x1d7, 0x2af,
+    0x2bd, 0x7d, 0xeb, 0xad, 0xb5, 0x77, 0xdb, 0xfd, 0x155, 0x7f, 0x1fd, 0x17d, 0xd7, 0xbb, 0xdd, 0xab,
+    0xd5, 0x1dd, 0xaf, 0x6f, 0x6d, 0x157, 0x1b5, 0x15d, 0x175, 0x17b, 0x2ad, 0x1f7, 0x1ef, 0x1fb, 0x2bf, 0x16d,
+    0x2df, 0xb, 0x5f, 0x2f, 0x2d, 0x3, 0x3d, 0x5b, 0x2b, 0xd, 0x1eb, 0xbf, 0x1b, 0x3b, 0xf, 0x7,
+    0x3f, 0x1bf, 0x15, 0x17, 0x5, 0x37, 0x7b, 0x6b, 0xdf, 0x5d, 0x1d5, 0x2b7, 0x1bb, 0x2b5, 0x2d7, 0x3b5,
+};
+unsigned varicode(unsigned char c) { return c < 128 ? CODES[c] : 0; }
+int varicode_char(unsigned bits) {
+    static const std::vector<int8_t> back = [] { std::vector<int8_t> v(1024, -1); for (int i = 0; i < 128; i++) v[CODES[i]] = (int8_t)i; return v; }();
+    return bits < back.size() ? back[bits] : -1;
+}
+
+// ---------------------------------------------------------------- transmit
+void Modulator::run(double from, double to, bool cosine, std::vector<float>& out) {
+    owed_ += rate_ / BAUD;
+    const size_t n = (size_t)owed_;
+    owed_ -= (double)n;
+    for (size_t i = 0; i < n; i++) {
+        const double x = (double)(i + 1) / (double)n, h = cosine ? from + (to - from) * (0.5 - 0.5 * std::cos(PI * x)) : to;
+        phase_ += 2 * PI * middle_ / rate_;
+        if (phase_ > 2 * PI) phase_ -= 2 * PI;
+        out.push_back((float)(std::sin(phase_) * h));
+    }
+}
+void Modulator::bit(bool one, std::vector<float>& out) { const double to = one ? sign_ : -sign_; run(sign_, to, !one, out); sign_ = to; }
+void Modulator::start(std::vector<float>& out, double seconds) {
+    run(0, 1, true, out);
+    sign_ = 1;
+    idle(out, (int)std::lround(seconds * BAUD));
+}
+void Modulator::idle(std::vector<float>& out, int bits) { for (int i = 0; i < bits; i++) bit(false, out); }
+void Modulator::put(unsigned char c, std::vector<float>& out) {
+    const unsigned v = varicode(c);
+    if (!v) return;
+    int top = 0;
+    while (v >> (top + 1)) top++;
+    for (int i = top; i >= 0; i--) bit(v >> i & 1, out);
+    idle(out, 2);
+}
+void Modulator::finish(std::vector<float>& out) {
+    idle(out, 2);
+    for (int i = 0; i < 32; i++) bit(true, out);
+    run(sign_, 0, true, out);
+    sign_ = 0;
+}
+
+// ---------------------------------------------------------------- receive
+Decoder::Decoder(double middle) : middle_(middle) {
+    const int n = 145;
+    double sum = 0;
+    for (int i = 0; i < n; i++) {                            // up to 100 Hz beside the middle; the narrow filter comes after it
+        const double x = i - (n - 1) / 2.0, fc = 100.0 / RATE;
+        const double v = (x == 0 ? 2 * fc : std::sin(2 * PI * fc * x) / (PI * x)) * (0.54 - 0.46 * std::cos(2 * PI * i / (n - 1)));
+        fir_.push_back(v);
+        sum += v;
+    }
+    for (auto& v : fir_) v /= sum;
+    // The narrow filter: as narrow as it can be before one symbol runs into the next. Its width and length were tried out in noise
+    const int m = 4 * PER + 1;
+    sum = 0;
+    for (int i = 0; i < m; i++) {
+        const double x = i - (m - 1) / 2.0, fc = CUT / (RATE / (double)THIN);
+        const double v = (x == 0 ? 2 * fc : std::sin(2 * PI * fc * x) / (PI * x)) * (0.5 + 0.5 * std::cos(2 * PI * x / (m + 1)));
+        shape_.push_back(v);
+        sum += v;
+    }
+    for (auto& v : shape_) v /= sum;
+    d_.assign(fir_.size(), C());
+    b_.assign(shape_.size(), C());
+}
+void Decoder::tune(double middle) {
+    middle_ = middle;
+    drift_ = 0;
+    clock_ = ref_ = was_ = spin_ = 0;
+    good_ = turns_ = 0;
+    quality_ = 0.3;
+    open_ = false;
+    bits_ = 0;
+    count_ = 0;
+    points.clear();
+}
+void Decoder::feed(const float* p, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        double x = p[i];                                     // static crashes are cut before the narrow filters, as for RTTY
+        const double size = std::fabs(x), top = 4 * loud_;
+        if (loud_ <= 0) loud_ = size;
+        else if (size > top) x = x > 0 ? top : -top;
+        loud_ = std::max(1e-9, loud_ + (std::fabs(x) - loud_) / (0.05 * RATE));
+        turn_ *= std::polar(1.0, -2 * PI * (middle_ + drift_) / RATE);
+        d_.push_back(turn_ * x); d_.pop_front();
+        if (++thin_ < THIN) continue;
+        thin_ = 0;
+        turn_ /= std::abs(turn_);
+        C z;
+        for (size_t k = 0; k < fir_.size(); k++) z += d_[k] * fir_[k];
+        b_.push_back(z); b_.pop_front();
+        z = 0;
+        for (size_t k = 0; k < shape_.size(); k++) z += b_[k] * shape_[k];
+        sample(z);
+    }
+}
+// Between two symbols that differ the signal goes through nothing, so its height beats 31.25 times a second. That beat is the clock
+void Decoder::sample(C z) {
+    const double w = std::norm(z), step = 2 * PI / PER;
+    size_ += (w - size_) / (PER * 12);
+    clock_ += (std::polar(w / std::max(1e-30, size_), -step * at_) - clock_) / (PER * 24.0);
+    const double best = std::fmod(std::arg(clock_) / -step + 2 * PER, PER);   // where the beat is highest
+    const double from = at_, to = at_ + 1;
+    double t = best;
+    if (t < from) t += PER;
+    if (t >= from && t < to && since_ > PER * 0.6) {         // it lies between the sample before and this one
+        symbol(last_ + (z - last_) * (t - from));
+        since_ = 0;
+    } else since_ += 1;
+    last_ = z;
+    at_ = to >= PER ? to - PER : to;
+}
+void Decoder::symbol(C z) {
+    const double tiny = 1e-15, size = std::abs(z);
+    // compared with the symbols before, not only the last one: that takes some of the noise out of the comparison
+    const bool same = (z * std::conj(ref_)).real() >= 0;
+    const C v = z * std::conj(ref_);
+    const double miss = std::abs(v) > tiny ? std::arg(same ? v : -v) : PI / 2;
+    points.push_back({(float)(std::abs(v) > tiny ? v.imag() / std::abs(v) : 0), (float)(std::abs(v) > tiny ? v.real() / std::abs(v) : 0)});
+    if (points.size() > 24) points.pop_front();
+    ref_ = (same ? ref_ : -ref_) * KEEP + z;
+    good_ += (std::cos(2 * miss) - good_) / 20;
+    turns_ += ((same ? 0.0 : 1.0) - turns_) / 32;
+    quality_ = 0.3 + 0.7 * std::max(0.0, good_);
+    // the frequency: twice the turn from one symbol to the next is the same with and without a reversal
+    const C d = z * std::conj(was_);
+    was_ = z;
+    if (std::abs(d) > tiny) spin_ += (d * d / std::norm(d) - spin_) / 16.0;
+    if (afc && size > tiny && std::abs(spin_) > 0.45) drift_ = std::clamp(drift_ + std::arg(spin_) / 2 / (2 * PI) * BAUD * 0.04, -40.0, 40.0);
+    const bool was = open_;
+    open_ = quality_ > squelch - (was ? 0.05 : 0) && turns_ > 0.03;   // a plain carrier is no PSK31
+    if (same) { bits_ = bits_ << 1 | 1; count_ = 0; if (bits_ > 0xffff) bits_ = 0xffff; return; }
+    if (++count_ == 1) { bits_ = std::min(bits_ << 1, 0xffffu); return; }
+    const int c = varicode_char(bits_ >> 1);                 // two zeros: the character is complete
+    if (bits_ >> 1 && c >= 0 && open_) { rtty::Heard h; h.c = (char)c; h.code = (uint8_t)c; h.quality = (float)quality_; out_.push_back(h); }
+    bits_ = 0;
+}
+
+// ---------------------------------------------------------------- finding a signal
+Found look_at(const std::vector<float>& sound, double hz) {
+    // Squared, a signal that turns its phase by half a circle has a steady line at twice its frequency
+    const int thin = 60;                                     // 200 a second
+    std::vector<std::complex<double>> z;
+    std::complex<double> turn(1, 0), sum;
+    const auto step = std::polar(1.0, -2 * PI * hz / Decoder::RATE);
+    int k = 0;
+    for (float x : sound) { turn *= step; sum += turn * (double)x; if (++k == thin) { z.push_back(sum); sum = 0; k = 0; turn /= std::abs(turn); } }
+    if (z.size() < 200) return {};
+    double all = 0, most = 0, off = 0;
+    for (auto& v : z) { v *= v; all += std::abs(v); }
+    for (double f = -26; f <= 26; f += 0.2) {
+        const auto s = std::polar(1.0, -2 * PI * f * thin / Decoder::RATE);
+        std::complex<double> t(1, 0), a;
+        for (auto& v : z) { a += v * t; t *= s; }
+        if (std::abs(a) > most) { most = std::abs(a); off = f / 2; }
+    }
+    if (all <= 0 || most / all < 0.2) return {};
+    Decoder d(hz + off);
+    d.squelch = 0.6;
+    d.feed(sound.data(), sound.size());
+    if (d.reversals() < 0.12 || d.beat() < 0.13 * d.reversals() || std::fabs(d.middle() - hz - off) > 6) return {};   // Morse has no beat
+    return {d.middle(), d.quality()};
+}
+Found find(const std::vector<float>& sound, const rtty::Spectrum& s, double about, double reach) {
+    std::vector<std::pair<double, double>> places;           // where the spectrum has a narrow hump: distance, Hz
+    for (double hz : s.humps(44, std::max(250.0, about - reach), std::min(3500.0, about + reach))) places.push_back({std::fabs(hz - about), hz});
+    std::sort(places.begin(), places.end());
+    for (size_t i = 0; i < places.size() && i < 12; i++) if (const Found f = look_at(sound, places[i].second); f.hz && f.quality > 0.72) return f;
+    return {};
+}
+}  // namespace psk
+
+psk::Found rtty::find_sure(const std::vector<float>& sound, const Spectrum& s, const Settings& m, double about, double reach) {
+    const double f = s.find(about, m.shift, reach);
+    if (!f) return {};
+    psk::Found best;
+    for (int way = 0; way < 2; way++) {
+        const double h = way ? m.shift / 2 : -m.shift / 2;
+        Decoder d(m, f + h, f - h);
+        d.squelch = 0.45;
+        d.feed(sound.data(), sound.size());
+        const auto text = d.take();
+        if (text.size() > sound.size() / (double)Decoder::RATE * 2.5 && d.quality() > best.quality) best = {f, d.quality()};
+    }
+    return best.quality > 0.7 ? best : psk::Found{};
+}

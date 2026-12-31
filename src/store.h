@@ -3,7 +3,7 @@
 #include "shared/util.h"
 
 #define APP_NAME "OpenRTTY"
-#define APP_VERSION "1.8.0"
+#define APP_VERSION "1.9.0"
 
 using Settings = std::map<Str, Str>;
 
@@ -25,6 +25,7 @@ public:
     Row& add(Row q);
     Row* find(const Str& id);
     void save_contacts();
+    void replace(std::vector<Row> rows);         // all of them, from a backup
     Str problem;                                 // of loading
 private:
     Settings values_;

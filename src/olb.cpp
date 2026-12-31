@@ -85,10 +85,10 @@ private:
 };
 }  // namespace
 
-Str udp_status(double mhz, const Str& call, bool sending, const Str& mycall, const Str& grid) {
+Str udp_status(double mhz, const Str& call, bool sending, const Str& mycall, const Str& grid, const Str& mode) {
     Writer w(1);
     w.n((uint64_t)(mhz * 1e6 + 0.5), 8);
-    w.s("RTTY"); w.s(call); w.s("599"); w.s("RTTY");
+    w.s(mode); w.s(call); w.s("599"); w.s(mode);
     w.n(0, 1); w.n(sending, 1); w.n(0, 1);
     w.n(0, 4); w.n(0, 4);
     w.s(mycall); w.s(grid); w.s("");
@@ -297,7 +297,7 @@ void Olb::ask_previous(const Str& call) {
         } catch (std::exception&) {}             // the loop sees that the connection is gone
     });
 }
-void Olb::status(double mhz, const Str& call, bool sending) {
-    const Str m = udp_status(mhz, call, sending, mycall_, grid_);
+void Olb::status(double mhz, const Str& call, bool sending, const Str& mode) {
+    const Str m = udp_status(mhz, call, sending, mycall_, grid_, mode);
     add([this, m]() { if (w_->udp != INVALID_SOCKET) send(w_->udp, m.data(), (int)m.size(), 0); });
 }

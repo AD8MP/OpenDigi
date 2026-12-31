@@ -1,5 +1,6 @@
-// The settings, the messages, the contest settings, the editor of a contact and the User's Guide.
+// The settings, the messages, the contest settings, the editor of a contact and restoring a backup.
 #include "app.h"
+#include "backup.h"
 #include "shared/bands.h"
 #include "shared/rigctl.h"
 #include "shared/sound.h"
@@ -58,7 +59,7 @@ public:
         root.margin = S(8);
         root.col_weight(0, 1);
         root.row_weight(1, 1);
-        const StrVec names = {"Station", "Sound", "Radio", "Keying", "OpenLogBook", "Lookup"};
+        const StrVec names = {"Station", "Sound", "Radio", "Keying", "OpenLogBook", "Lookup", "Backup"};
         pages_.tabs = tabs(names, nullptr);
         root.add(pages_.tabs, 0, 0, S(200), S(26), EW);
         for (size_t i = 0; i < names.size(); i++) {
@@ -74,6 +75,7 @@ public:
         keying(pages_.pages[3]);
         logbook(pages_.pages[4]);
         lookups(pages_.pages[5]);
+        backup(pages_.pages[6]);
         on_notify(pages_.tabs, [this](NMHDR* n) -> LRESULT { if (n->code == TCN_SELCHANGE) pages_.select(TabCtrl_GetCurSel(pages_.tabs)); return 0; });
         ok_cancel(this, 2, [this]() { save(); });
         fit_window(this);
@@ -171,19 +173,22 @@ private:
             HWND use = button("Use that", [this]() { set_combo(options_["sound_out"].first, olb_name_); set_text(tried_, "Press Save to keep it."); });
             t->add(use, 0, 3, button_w("Use that"), button_h(), W_);
         }
-        add_label(this, g, 5, 0, "Sending level");
+        add_label(this, g, 5, 0, Str("Sending level") + (app_->psk() ? ", PSK31" : ", RTTY"));
         Grid* l = g->add_grid(5, 1, W_);
         level_ = make(TRACKBAR_CLASSW, "", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS);
         SendMessageW(level_, TBM_SETRANGE, TRUE, MAKELPARAM(1, 100));
-        SendMessageW(level_, TBM_SETPOS, TRUE, app_->store.num("level"));
+        SendMessageW(level_, TBM_SETPOS, TRUE, app_->store.num(app_->level_key()));
         l->add(level_, 0, 0, S(330), button_h(), W_);
         percent_ = label("", f_bold, SS_CENTERIMAGE);
         l->add(percent_, 0, 1, S(60), button_h(), W_, 1, 1, {S(8), 0, 0, 0});
-        hint(this, g, 6, 1, "RTTY is on the air all the time while it sends. Set the radio to the power it can bear for that, often half (page Radio). Press Test on the air, "
+        hint(this, g, 6, 1, app_->psk() ? "PSK31 needs a clean signal. Set the radio to a quarter or a half of its power (page Radio). Press Test on the air, best into a dummy load, watch the ALC meter "
+                            "of the radio, and turn this level down until the ALC does not move at all. It takes effect at once. RTTY has a level of its own." :
+                            "RTTY is on the air all the time while it sends. Set the radio to the power it can bear for that, often half (page Radio). Press Test on the air, "
                             "best into a dummy load, watch the ALC meter of the radio, and move this level until the ALC just stops moving. It takes effect at once. "
-                            "Too much level makes your signal wide.", 4);
-        choice(g, 7, "side_rule", "Sideband for sound", {{"LSB-D (usual for RTTY)", "LSB"}, {"USB-D", "USB"}}, 24);
-        hint(this, g, 8, 1, "Radio to RTTY and the frequencies of the Radio menu put the radio on this side. The tones fit themselves to it, so your signal is right in both. A radio in plain LSB or USB "
+                            "Too much level makes your signal wide. PSK31 has a level of its own.", 4);
+        choice(g, 7, "side_rule", "Sideband for RTTY", {{"LSB-D (usual for RTTY)", "LSB"}, {"USB-D", "USB"}}, 24);
+        choice(g, 8, "psk_side", "Sideband for PSK31", {{"USB-D (usual for PSK31)", "USB"}, {"LSB-D", "LSB"}}, 24);
+        hint(this, g, 9, 1, "Radio to RTTY, Radio to PSK31 and the frequencies of the Radio menu put the radio on these sides. The tones fit themselves to it, so your signal is right in both. A radio in plain LSB or USB "
                             "goes to its data mode for each message and back, as with OpenLogBook's Voice Key.", 3);
     }
     static Str voice_key() {                                 // the output OpenLogBook's Voice Key has for the radio
@@ -194,7 +199,7 @@ private:
         if (air_) { app_->air_test_ends(); set_text(air_btn_, "Stopping..."); enable(air_btn_, false); return; }
         const Str p = app_->air_test(chosen("sound_out"), (int)SendMessageW(level_, TBM_GETPOS, 0, 0));
         color(tried_, ink(RGB(0xb0, 0, 0)));
-        set_text(tried_, p.empty() ? Str("ON THE AIR. Move the level until the ALC just stops moving.") : p);
+        set_text(tried_, p.empty() ? Str("ON THE AIR. ") + (app_->psk() ? "Turn the level down until the ALC does not move." : "Move the level until the ALC just stops moving.") : p);
         if (!p.empty()) return;
         air_ = true;
         air_until_ = u::mono_seconds() + 45;
@@ -223,7 +228,9 @@ private:
         air_ = false;
     }
     void try_sound() {
-        const Settings s = taken();
+        Settings s = taken();
+        s["op_mode"] = app_->store.get("op_mode");
+        s["level"] = std::to_string(SendMessageW(level_, TBM_GETPOS, 0, 0));
         const Str id = u::get(s, "sound_out");
         enable(try_, false);
         uncolor(tried_);
@@ -316,7 +323,7 @@ private:
         entry(net_, 0, "rig_host", "Host", 24);
         entry(net_, 1, "rig_port", "Port", 8, ES_NUMBER);
         choice(g, 3, "cat_poll_ms", "Read the radio every", {{"0.5 second", "500"}, {"1 second", "1000"}, {"2 seconds", "2000"}}, 14);
-        entry(g, 4, "rig_power", "Power for RTTY (watts)", 6, ES_NUMBER);
+        entry(g, 4, "rig_power", "Power to send with (watts)", 6, ES_NUMBER);
         hint(this, g, 5, 1, "When OpenRTTY connects it reads the radio's power and sets this one. When OpenRTTY closes, the radio gets its own power back. "
                             "Empty: the power is left alone.", 2);
         hint(this, g, 6, 0, "Only one program can have the radio's COM port. OpenLogBook leaves it to OpenRTTY while its Tools > External Logging is on.\n"
@@ -392,6 +399,45 @@ private:
         else if (force || text(v_["cat_civ"]).empty()) set_text(v_["cat_civ"], d->civ);
         set_text(note_, d->note.empty() ? Str() : "Tip: " + d->note);
     }
+    void backup(Grid* g) {
+        g->col_weight(1, 1);
+        add_label(this, g, 0, 0, "Backup folder");
+        Grid* f = g->add_grid(0, 1, EW);
+        f->col_weight(0, 1);
+        f->hgap = S(6);
+        f->add(v_["backup_dir"] = edit(u::get(s_, "backup_dir")), 0, 0, edit_w(50), edit_h(), EW);
+        f->add(button("Browse...", [this]() {
+            Str init = text(v_["backup_dir"]);
+            if (init.empty()) init = u::env("USERPROFILE");
+            const Str d = pick_folder(this, "Choose the backup folder", init);
+            if (!d.empty()) set_text(v_["backup_dir"], d);
+        }), 0, 1, button_w("Browse..."), button_h(), W_);
+        hint(this, g, 1, 1, "Best on another drive, a USB stick or a folder that is copied to the cloud (OneDrive, Dropbox). Empty: no backups by themselves.");
+        tick(g, 2, "backup_startup", "Back up when OpenRTTY starts");
+        tick(g, 3, "backup_shutdown", "Back up when OpenRTTY closes");
+        tick(g, 4, "backup_adif", "Also save the log as an ADIF file with each backup");
+        add_label(this, g, 5, 0, "Keep the newest");
+        Grid* k = g->add_grid(5, 1, W_);
+        k->hgap = S(6);
+        k->add(v_["backup_keep"] = edit(u::get(s_, "backup_keep"), ES_NUMBER), 0, 0, edit_w(6), edit_h(), W_);
+        add_label(this, k, 0, 1, "backups (older ones are deleted by themselves)", W_);
+        add_label(this, g, 6, 0, "Last backup");
+        const Str last = u::get(s_, "last_backup");
+        last_ = label(last.empty() ? Str("never") : last, nullptr, SS_CENTERIMAGE);
+        g->add(last_, 6, 1, S(400), edit_h(), W_);
+        Grid* b = g->add_grid(7, 1, W_, 1, 1, {0, S(8), 0, 0});
+        b->hgap = S(6);
+        b->add(button("Back up now", [this]() {
+            const Settings d = taken();
+            try { for (auto key : {"backup_dir", "backup_startup", "backup_shutdown", "backup_adif", "backup_keep"}) app_->store.put({{key, u::get(d, key)}}); app_->store.save(1500); }
+            catch (std::exception& e) { error(this, e.what()); return; }
+            if (app_->store.get("backup_dir").empty()) { warn(this, "Choose a backup folder first."); return; }
+            if (app_->auto_backup("manual", true)) set_text(last_, app_->store.get("last_backup"));
+        }), 0, 0, button_w("Back up now"), button_h(), W_);
+        b->add(button("Open the folder", [this]() { const Str d = u::trim(text(v_["backup_dir"])); if (u::dir_exists(d)) u::open_shell(d); }), 0, 1, button_w("Open the folder"), button_h(), W_);
+        b->add(button("Restore from a backup...", [this]() { App* a = app_; close(0); a->restore_backup(); }), 0, 2, button_w("Restore from a backup..."), button_h(), W_);
+        hint(this, g, 8, 1, "A backup holds your settings, messages, presets and all contacts. The lookup passwords in it are locked to your Windows account.", 2);
+    }
     static Str only_port(const Str& t) { return u::upper(u::split(u::trim(t) + " ", ' ')[0]); }
     Settings taken() {
         Settings d;
@@ -403,7 +449,7 @@ private:
             const Str kept = app_->store.get(k), now = text(v_[k]);
             d[k] = secret_read(kept) == now ? kept : secret_keep(now);
         }
-        d["level"] = std::to_string(SendMessageW(level_, TBM_GETPOS, 0, 0));
+        d[app_->level_key()] = std::to_string(SendMessageW(level_, TBM_GETPOS, 0, 0));
         return d;
     }
     void test() {
@@ -441,6 +487,7 @@ private:
         }
         const Str pp = u::get(d, "ptt_port").empty() ? u::get(d, "cat_port") : u::get(d, "ptt_port"), fp = u::get(d, "fsk_port").empty() ? u::get(d, "cat_port") : u::get(d, "fsk_port");
         if (u::get(d, "method") == "fsk" && u::get(d, "ptt") == u::get(d, "fsk_line") && pp == fp) return bad(3, "fsk_port", "The same line cannot put the radio on the air and send the letters. Choose RTS for one and DTR for the other.");
+        if (!u::get(d, "backup_keep").empty() && u::to_int(u::get(d, "backup_keep")).value_or(0) < 1) return bad(6, "backup_keep", "Keep at least one backup.");
         if (u::get(d, "net_on") == "1" && (u::get(d, "net_code").size() != 4)) return bad(4, "net_code", "Enter the four digits that OpenLogBook shows in Network > Server.");
         const Settings was = app_->store.all();
         try { app_->store.set(d); } catch (std::exception& e) { error(this, e.what()); return; }
@@ -459,6 +506,7 @@ private:
     bool air_ = false;                                       // the test on the air runs
     double air_until_ = 0;
     HWND air_btn_ = nullptr, percent_ = nullptr, try_ = nullptr, tried_ = nullptr, about_ = nullptr;
+    HWND last_ = nullptr;
     HWND book_btn_ = nullptr, book_lbl_ = nullptr;           // the callbook without OpenLogBook
     bool book_ran_ = false;
     HWND model_ = nullptr, note_ = nullptr, result_ = nullptr, level_ = nullptr;
@@ -466,12 +514,12 @@ private:
 
 class MacroDialog : public Window {
 public:
-    explicit MacroDialog(App* app) : app_(app), bank_(std::clamp(app->store.num("bank"), 0, 2)) {
+    explicit MacroDialog(App* app) : app_(app), bank_(std::clamp(app->store.num(app->psk() ? "bank_psk" : "bank"), 0, 3)) {
         create("Messages F1 to F12", 860, 440, app, true, true, 620, 440);
         root.margin = S(10);
         root.col_weight(0, 1);
         root.vgap = S(6);
-        for (int b = 0; b < 3; b++) for (int i = 0; i < MACROS; i++) all_[b][i] = macro(app->store, b, i);
+        for (int b = 0; b < 4; b++) for (int i = 0; i < MACROS; i++) all_[b][i] = macro(app->store, b, i);
         Grid* t = root.add_grid(0, 0, EW);
         t->hgap = S(8);
         add_label(this, t, 0, 0, "Set");
@@ -501,15 +549,15 @@ private:
     void save() {
         take();
         Settings d;
-        d["bank"] = std::to_string(bank_);
-        for (int b = 0; b < 3; b++) for (int i = 0; i < MACROS; i++) { d[macro_key(b, i, "label")] = all_[b][i].label; d[macro_key(b, i, "text")] = all_[b][i].text; }
+        d[app_->psk() ? "bank_psk" : "bank"] = std::to_string(bank_);
+        for (int b = 0; b < 4; b++) for (int i = 0; i < MACROS; i++) { d[macro_key(b, i, "label")] = all_[b][i].label; d[macro_key(b, i, "text")] = all_[b][i].text; }
         try { app_->store.set(d); } catch (std::exception& e) { error(this, e.what()); return; }
         app_->fill_macros();
         close(1);
     }
     App* app_;
     int bank_;
-    Macro all_[3][MACROS];
+    Macro all_[4][MACROS];
     HWND pick_ = nullptr, label_[MACROS] = {}, text_[MACROS] = {};
 };
 
@@ -562,14 +610,16 @@ public:
         g->hgap = S(4);
         static const std::vector<std::tuple<Str, Str, DWORD>> F = {{"call", "Callsign", ES_UPPERCASE}, {"name", "Name", 0}, {"qso_date", "Date (YYYYMMDD)", ES_NUMBER}, {"time_on", "UTC (HHMMSS)", ES_NUMBER},
             {"freq", "Frequency (MHz)", 0}, {"tx_pwr", "Power (W)", 0}, {"rst_sent", "RST sent", 0}, {"rst_rcvd", "RST received", 0}, {"stx", "Number sent", ES_NUMBER}, {"srx", "Number received", ES_NUMBER},
-            {"stx_string", "Exchange sent", ES_UPPERCASE}, {"srx_string", "Exchange received", ES_UPPERCASE}, {"state", "State / province", ES_UPPERCASE}, {"gridsquare", "Grid", 0}, {"comment", "Comment", 0}};
+            {"_mode", "Mode", ES_UPPERCASE}, {"stx_string", "Exchange sent", ES_UPPERCASE}, {"srx_string", "Exchange received", ES_UPPERCASE}, {"state", "State / province", ES_UPPERCASE}, {"gridsquare", "Grid", 0}, {"comment", "Comment", 0}};
         int i = 0;
         for (auto& [k, t, style] : F) {
             add_label(this, g, i / 2, i % 2 * 2, t);
-            g->add(v_[k] = edit(u::get(q, k), style), i / 2, i % 2 * 2 + 1, edit_w(20), edit_h(), W_);
+            g->add(v_[k] = edit(k == "_mode" ? (u::get(q, "submode").empty() ? u::get(q, "mode") : u::get(q, "submode")) : u::get(q, k), style), i / 2, i % 2 * 2 + 1, edit_w(20), edit_h(), W_);
             i++;
         }
         ok_cancel(this, 1, [this]() {
+            const Str mode = u::upper(u::trim(text(v_["_mode"])));
+            if (mode != "RTTY" && mode != "PSK31") { warn(this, "The mode is RTTY or PSK31."); return; }
             Row x = q_;
             for (auto& [k, h] : v_) { const Str t = u::trim(text(h)); if (t.empty()) x.erase(k); else x[k] = t; }
             if (!call_valid(u::get(x, "call"))) { warn(this, "Enter a callsign."); return; }
@@ -578,6 +628,10 @@ public:
             const Str band = f ? freq_to_band(*f) : Str();
             if (band.empty()) { warn(this, "The frequency is not in an amateur band."); return; }
             x["band"] = band;
+            x.erase("_mode");
+            x.erase("submode");
+            x["mode"] = mode == "PSK31" ? "PSK" : mode;
+            if (mode == "PSK31") x["submode"] = mode;
             q_ = x;
             close(1);
         });
@@ -588,86 +642,33 @@ private:
     std::map<Str, HWND> v_;
 };
 
-// The guide is res/guide.txt: "# " and "## " begin headings, "- " a line of a list, *words* are bold
-class GuideWindow : public Window {
+// What a backup holds, and which part of it comes back
+class RestoreDialog : public Window {
 public:
-    explicit GuideWindow(App* app) {
-        create("OpenRTTY User's Guide", 860, 720, app, true, false, 480, 360);
-        root.margin = S(6);
+    RestoreDialog(App* app, const Str& file, const Backup& b) {
+        create("Restore from a backup", 560, 230, app, false, true);
+        root.margin = S(12);
         root.col_weight(0, 1);
-        root.col_weight(1, 4);
-        root.hgap = S(6);
-        root.row_weight(0, 1);
-        list_ = listbox();
-        root.add(list_, 0, 0, S(200), S(300), NSEW);
-        text_ = rich();
-        root.add(text_, 0, 1, S(560), S(300), NSEW);
-        fill();
-        on_theme = [this]() { fill(); };
-        on_command(list_, [this](int code) {
-            const int i = (int)SendMessageW(list_, LB_GETCURSEL, 0, 0);
-            if (code != LBN_SELCHANGE || i < 0 || i >= (int)at_.size()) return;
-            CHARRANGE end{-1, -1}, r{at_[i], at_[i]};
-            SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&end);
-            SendMessageW(text_, EM_SCROLLCARET, 0, 0);
-            SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&r);
-            SendMessageW(text_, EM_SCROLLCARET, 0, 0);
-            const LONG line = (LONG)SendMessageW(text_, EM_EXLINEFROMCHAR, 0, at_[i]), top = (LONG)SendMessageW(text_, EM_GETFIRSTVISIBLELINE, 0, 0);
-            SendMessageW(text_, EM_LINESCROLL, 0, line - top);
-        });
+        root.vgap = S(4);
+        const Str about = u::basename(file) + "\nMade " + b.made + " by OpenRTTY " + b.version + (u::get(b.settings, "station_callsign").empty() ? "" : " for " + u::get(b.settings, "station_callsign"));
+        root.add(label(about), 0, 0, S(520), line_h() * 2 + S(6), EW);
+        const Str c = u::fmt("The log: %d contacts, in place of the %d there are now", (int)b.contacts.size(), (int)app->store.contacts.size()), s = "The settings, with the messages on F1 to F12 and the presets";
+        rows_ = check(c, true);
+        root.add(rows_, 1, 0, text_w(c) + S(26), edit_h(), W_);
+        settings_ = check(s, true);
+        root.add(settings_, 2, 0, text_w(s) + S(26), edit_h(), W_);
+        HWND h = label("What there is now is saved first in the data folder (before_restore_...backup), so this can be undone.\nPasswords come back only on the same Windows account; elsewhere enter them again.", f_small);
+        color(h, GREY);
+        root.add(h, 3, 0, S(520), line_h(f_small) * 3 + S(4), EW);
+        Grid* g = root.add_grid(4, 0, E_, 1, 1, {0, S(8), 0, 0});
+        g->hgap = S(8);
+        g->add(button("Restore", [this]() { contacts = checked(rows_); settings = checked(settings_); if (contacts || settings) close(1); }, true), 0, 0, S(100), button_h(), E_);
+        g->add(button("Cancel", [this]() { close(0); }), 0, 1, S(100), button_h(), E_);
+        fit_window(this);
     }
+    bool contacts = false, settings = false;
 private:
-    void put(const Str& s, int size, bool bold, COLORREF c) {
-        CHARRANGE end{-1, -1};
-        SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&end);
-        CHARFORMAT2W f{};
-        f.cbSize = sizeof f;
-        f.dwMask = CFM_COLOR | CFM_BOLD | CFM_SIZE | CFM_FACE;
-        f.crTextColor = c;
-        f.dwEffects = bold ? CFE_BOLD : 0;
-        f.yHeight = size * 20;
-        wcscpy(f.szFaceName, L"Segoe UI");
-        SendMessageW(text_, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&f);
-        SendMessageW(text_, EM_REPLACESEL, FALSE, (LPARAM)u::W(s).c_str());
-    }
-    void fill() {
-        HRSRC r = FindResourceW(hinst, L"GUIDE", MAKEINTRESOURCEW(10));
-        const Str t = r ? Str((const char*)LockResource(LoadResource(hinst, r)), SizeofResource(hinst, r)) : Str();
-        SendMessageW(text_, WM_SETREDRAW, FALSE, 0);
-        set_text(text_, "");
-        SendMessageW(list_, LB_RESETCONTENT, 0, 0);
-        at_.clear();
-        for (Str line : u::split(u::replace_all(t, "\r", ""), '\n')) {
-            PARAFORMAT2 p{};
-            p.cbSize = sizeof p;
-            p.dwMask = PFM_STARTINDENT | PFM_OFFSET | PFM_SPACEAFTER;
-            p.dySpaceAfter = 80;
-            const bool item = u::starts(line, "- ");
-            if (item) { p.dxStartIndent = 200; p.dxOffset = 200; line = "\xE2\x80\xA2  " + line.substr(2); }
-            CHARRANGE end{-1, -1};
-            SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&end);
-            SendMessageW(text_, EM_SETPARAFORMAT, 0, (LPARAM)&p);
-            if (u::starts(line, "#")) {
-                const bool big = !u::starts(line, "##");
-                const Str h = u::trim(line.substr(big ? 1 : 2));
-                GETTEXTLENGTHEX q{GTL_NUMCHARS | GTL_PRECISE, 1200};
-                at_.push_back((LONG)SendMessageW(text_, EM_GETTEXTLENGTHEX, (WPARAM)&q, 0));
-                SendMessageW(list_, LB_ADDSTRING, 0, (LPARAM)u::W((big ? "" : "   ") + h).c_str());
-                put(h + "\r\n", big ? 17 : 13, true, theme.night ? theme.text : theme.dark);
-                continue;
-            }
-            bool bold = false;
-            for (auto& part : u::split(line, '*')) { put(part, 10, bold, theme.text); bold = !bold; }
-            put("\r\n", 10, false, theme.text);
-        }
-        CHARRANGE top{0, 0};
-        SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&top);
-        SendMessageW(text_, WM_SETREDRAW, TRUE, 0);
-        SendMessageW(text_, WM_VSCROLL, SB_TOP, 0);
-        InvalidateRect(text_, nullptr, TRUE);
-    }
-    HWND list_ = nullptr, text_ = nullptr;
-    std::vector<LONG> at_;
+    HWND rows_ = nullptr, settings_ = nullptr;
 };
 }  // namespace
 
@@ -679,11 +680,10 @@ void open_settings(App* app, int page) {
 void open_macros(App* app) { MacroDialog d(app); d.run_modal(); }
 void open_contest_settings(App* app) { ContestDialog d(app); d.run_modal(); }
 bool edit_row(App* app, Row& q) { RowDialog d(app, q); return d.run_modal() == 1; }
-void open_guide(App* app) {
-    static HWND w = nullptr;
-    if (IsWindow(w)) { SetForegroundWindow(w); return; }
-    auto* g = new GuideWindow(app);
-    w = g->hwnd;
-    g->on_close = [g]() { g->destroy_later(); return true; };
-    g->show();
+bool ask_restore(App* app, const Str& file, const Backup& b, bool& contacts, bool& settings) {
+    RestoreDialog d(app, file, b);
+    const bool yes = d.run_modal() == 1;
+    contacts = d.contacts;
+    settings = d.settings;
+    return yes;
 }

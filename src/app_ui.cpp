@@ -16,9 +16,12 @@ static const std::vector<Choice> TICKS = {{320, "Automatic frequency control (AF
     {322, "Send where I sent before (lock TX)", "tx_lock"}, {323, "Letters again after a space, receiving (USOS)", "usos_rx"}, {324, "Letters again after a space, sending", "usos_tx"},
     {325, "Idle signals while I think (diddle)", "diddle"}, {326, "European figures (ITA2)", "ita2"}};
 struct Place { int id; const char* text; double dial; };
-// the RTTY part of each band; the radio is set to this
+// the usual part of each band; the radio is set to this
 static const std::vector<Place> PLACES = {{400, "80 m    3.585", 3.585}, {401, "40 m    7.045", 7.045}, {402, "40 m    7.085", 7.085}, {403, "30 m    10.142", 10.142}, {404, "20 m    14.085", 14.085},
     {405, "17 m    18.105", 18.105}, {406, "15 m    21.085", 21.085}, {407, "12 m    24.925", 24.925}, {408, "10 m    28.085", 28.085}};
+
+static const std::vector<Place> PSK_PLACES = {{420, "160 m    1.838", 1.838}, {421, "80 m    3.580", 3.580}, {422, "40 m    7.070  (Americas)", 7.070}, {423, "40 m    7.040  (Europe, Africa)", 7.040}, {424, "30 m    10.142", 10.142},
+    {425, "20 m    14.070", 14.070}, {426, "17 m    18.100", 18.100}, {427, "15 m    21.070", 21.070}, {428, "12 m    24.920", 24.920}, {429, "10 m    28.120", 28.120}, {430, "6 m    50.290", 50.290}};
 
 void App::build_menu() {
     menu_ = CreateMenu();
@@ -29,9 +32,15 @@ void App::build_menu() {
     HMENU m = sub("File");
     item(m, 100, "Export ADIF...", [this]() { export_file(false); });
     item(m, 101, "Export Cabrillo...", [this]() { export_file(true); });
+    HMENU bk = in(m, "Backup");
+    item(bk, 105, "Back up now (to the backup folder)", [this]() { auto_backup("manual", true); });
+    item(bk, 106, "Save a backup copy as...", [this]() { backup_as(); });
+    item(bk, 107, "Restore from a backup...", [this]() { restore_backup(); });
+    item(bk, 108, "Backup settings...", [this]() { open_settings(this, 6); });
     line(m);
     item(m, 102, "Send waiting contacts to OpenLogBook", [this]() { flying_.clear(); hand_over_waiting(); });
     item(m, 103, "Open the data folder", []() { u::open_shell(u::data_dir()); });
+    item(m, 109, "Open the recordings folder", [this]() { u::make_dirs(record_folder()); u::open_shell(record_folder()); });
     line(m);
     item(m, 104, "Exit", [this]() { PostMessageW(hwnd, WM_CLOSE, 0, 0); });
     m = sub("Edit");
@@ -46,6 +55,10 @@ void App::build_menu() {
     for (auto& [name, x] : color_schemes()) { const Str n = name; item(k, id++, n, [this, n]() { store.set("color_scheme", n); set_theme(n, store.on("night")); show_menu_state(); }); }
     item(m, 130, "Dark", [this]() { store.set("night", store.on("night") ? "0" : "1"); set_theme(store.get("color_scheme"), store.on("night")); show_menu_state(); });
     m = sub("Modem");
+    item(m, 333, "RTTY\tCtrl+M", [this]() { set_op_mode(false, 0, true); });
+    item(m, 334, "PSK31 (BPSK31)\tCtrl+M", [this]() { set_op_mode(true, 0, true); });
+    item(m, 335, "Change between them by itself (Auto)", [this]() { set_option("auto_mode", store.on("auto_mode") ? "0" : "1"); });
+    line(m);
     for (auto& t : TICKS) { const Str key = t.value; item(m, t.id, t.text, [this, key]() { set_option(key, store.on(key) ? "0" : "1"); }); if (t.id == 322) line(m); }
     line(m);
     k = in(m, "Speed");
@@ -54,16 +67,18 @@ void App::build_menu() {
     for (auto& c : SHIFTS) { const Str v = c.value; item(k, c.id, c.text, [this, v]() { set_option("shift", v); }); }
     line(m);
     item(m, 330, "Find a signal\tCtrl+F", [this]() { find_signal(middle_, 1200); });
-    item(m, 331, "Usual tones (2125 Hz)", [this]() { tune_sound(2125 + store.num("shift") / 2.0 * (rig_.connected && fsk_mode(rig_.mode) && inverted() ? -1 : 1)); });
-    item(m, 332, "Send a steady tone for 15 seconds, to set the level", [this]() { toggle_tune(); });
+    item(m, 331, "Usual tones (RTTY 2125 Hz, PSK31 1500 Hz)", [this]() { if (psk()) tune_sound(1500); else tune_sound(2125 + store.num("shift") / 2.0 * (rig_.connected && fsk_mode(rig_.mode) && inverted() ? -1 : 1)); });
+    item(m, 332, "Send a test signal for 15 seconds, to set the level", [this]() { toggle_tune(); });
     m = sub("Radio");
-    item(m, 340, "Put the radio in the mode for RTTY", [this]() { radio_mode(); });
-    item(m, 347, "Sound in LSB-D (the usual one)", [this]() { sideband("LSB"); });
-    item(m, 348, "Sound in USB-D", [this]() { sideband("USB"); });
+    item(m, 340, "Put the radio in the mode for RTTY or PSK31", [this]() { radio_mode(); });
+    item(m, 347, "Sound in LSB-D (usual for RTTY)", [this]() { sideband("LSB"); });
+    item(m, 348, "Sound in USB-D (usual for PSK31)", [this]() { sideband("USB"); });
     line(m);
     item(m, 341, "Bring the signal to the usual tones (tunes the radio)\tCtrl+N", [this]() { net_radio(); });
     k = in(m, "Go to the RTTY part of a band");
-    for (auto& p : PLACES) { const double f = p.dial; item(k, p.id, p.text, [this, f]() { tune_radio(f, true); }); }
+    for (auto& p : PLACES) { const double f = p.dial; item(k, p.id, p.text, [this, f]() { if (psk()) set_op_mode(false, 2210, true); tune_radio(f, true); }); }
+    k = in(m, "Go to the PSK31 part of a band");
+    for (auto& p : PSK_PLACES) { const double f = p.dial; item(k, p.id, p.text, [this, f]() { if (!psk()) set_op_mode(true, 1500, true); tune_radio(f, true); }); }
     line(m);
     item(m, 345, "Set the radio to take data sound from USB", [this]() {
         if (engine.sending()) { status("The radio is transmitting.", true); return; }
@@ -77,14 +92,14 @@ void App::build_menu() {
     item(m, 230, "Contest settings...", [this]() { open_contest_settings(this); });
     m = sub("Settings");
     id = 240;
-    for (auto t : {"Station...", "Sound...", "Radio...", "Keying...", "OpenLogBook...", "Lookup..."}) { const int page = id - 240; item(m, id++, t, [this, page]() { open_settings(this, page); }); }
+    for (auto t : {"Station...", "Sound...", "Radio...", "Keying...", "OpenLogBook...", "Lookup...", "Backup..."}) { const int page = id - 240; item(m, id++, t, [this, page]() { open_settings(this, page); }); }
     line(m);
     item(m, 250, "Messages F1 to F12...", [this]() { open_macros(this); });
     item(m, 251, "F1 to F12 send at once", [this]() { set_option("fkeys_send", store.on("fkeys_send") ? "0" : "1"); });
     m = sub("Help");
-    item(m, 260, "User's Guide", [this]() { open_guide(this); });
+    item(m, 260, "User's Guide", [this]() { open_guide(); });
     item(m, 261, "About OpenRTTY", [this]() {
-        info(this, "OpenRTTY " APP_VERSION "\nRadioteletype for amateur radio, by AD8MP\n\nIt receives and sends RTTY with the sound of your radio or by FSK, reads and tunes "
+        info(this, "OpenRTTY " APP_VERSION "\nRTTY and PSK31 for amateur radio, by AD8MP\n\nIt receives and sends RTTY and PSK31 with the sound of your radio, RTTY also by FSK, reads and tunes "
                    "the radio, and puts your contacts in OpenLogBook.\n\nThe window, the radio control and the sound come from OpenLogBook. Radio data: wfview, (C) W6EL and M0VSE, GPL v3.\n\n"
                    "Free software under the GNU GPL v3. See LICENSE.", "About OpenRTTY");
     });
@@ -102,6 +117,9 @@ void App::show_menu_state() {
     CheckMenuRadioItem(menu_, 347, 348, side() == "USB" ? 348 : 347, MF_BYCOMMAND);
     id = 200;
     for (auto& c : contests()) tick(id++, store.get("contest") == c.key);
+    CheckMenuRadioItem(menu_, 333, 334, psk() ? 334 : 333, MF_BYCOMMAND);
+    tick(335, store.on("auto_mode"));
+    set_check(auto_, store.on("auto_mode"));
     set_check(afc_, store.on("afc"));
     set_check(rev_, store.on("reverse"));
     set_check(lock_, store.on("tx_lock"));
@@ -190,8 +208,7 @@ void App::build_ui() {
     fall_.click = [this](int x, int) {
         RECT r;
         GetClientRect(fall_.hwnd, &r);
-        const double hz = 300 + 3000.0 * x / std::max(1L, r.right), f = engine.find(hz, store.num("shift"), 70);
-        tune_sound(f ? f : hz);
+        clicked_band(300 + 3000.0 * x / std::max(1L, r.right));
     };
     sig->add(fall_.hwnd, 0, 0, S(480), S(120), EW);
     cross_box_.create(this);
@@ -212,6 +229,10 @@ void App::build_ui() {
     chk(afc_, "AFC", "afc");
     chk(rev_, "Reverse", "reverse");
     chk(lock_, "Lock TX", "tx_lock");
+    mode_btn_ = button(psk() ? "PSK31" : "RTTY", [this]() { set_op_mode(!psk(), 0, true); });
+    SendMessageW(mode_btn_, WM_SETFONT, (WPARAM)f_bold, TRUE);
+    ctl->add(mode_btn_, 0, c++, text_w("PSK31", f_bold) + S(20), bh, W_);
+    chk(auto_, "Auto", "auto_mode");
     meter_.create(this);
     meter_.paint = [this](Graphics& g, int w, int h) {   // the sound level, and red when it is too much
         g.SetSmoothingMode(SmoothingModeNone);
@@ -227,16 +248,18 @@ void App::build_ui() {
     sm->hgap = S(6);
     sm->col_weight(1, 1);
     sm->add(label("Sound", nullptr, SS_CENTERIMAGE), 0, 0, text_w("Sound"), S(20), W_);
-    sm->add(meter_.hwnd, 0, 1, S(150), S(14), EW);
+    sm->add(meter_.hwnd, 0, 1, S(110), S(14), EW);
     Grid* dg = strip->add_grid(1, 0, EW, 2);              // the whole width: the dials fit in the smallest window
     dg->hgap = S(3);
     dg->give = S(6);
-    dg->col_weight(1, 1);
+    dg->col_weight(2, 1);
     dg->add(button("Copy all text", [this]() { copy_text(); }), 0, 0, button_w("Copy all text"), bh, W_ | S_);
     dg->add(button("Clear", [this]() { clear_text(); }), 0, 1, button_w("Clear"), bh, W_ | S_);
-    dg->add(spk_dial_.create(this), 0, 2, S(46), S(46), W_);
+    rec_btn_ = button("Record", [this]() { toggle_record(); });
+    dg->add(rec_btn_, 0, 2, std::max(button_w("Record"), text_w("Stop 88:88") + S(14)), bh, W_ | S_);
+    dg->add(spk_dial_.create(this), 0, 3, S(46), S(46), W_);
     spk_lbl_ = label("Speakers\n100 % SQL", f_small);
-    dg->add(spk_lbl_, 0, 3, text_w("100 % SQL", f_small) + S(4), line_h(f_small) * 2 + S(2), W_);
+    dg->add(spk_lbl_, 0, 4, text_w("100 % SQL", f_small) + S(4), line_h(f_small) * 2 + S(2), W_);
     spk_dial_.show(store.num("spk_vol"));
     spk_dial_.on_turn = [this](int v, bool done) { speaker_turned(v, done); };
     spk_dial_.on_click = [this]() {
@@ -246,9 +269,9 @@ void App::build_ui() {
         else status(store.on("spk_sq") ? "The squelch also silences the speakers." : "The speakers play all that the radio hears, whatever the squelch does.");
     };
     show_speaker();
-    dg->add(preset_dial_.create(this), 0, 4, S(54), S(54), W_);
+    dg->add(preset_dial_.create(this), 0, 5, S(54), S(54), W_);
     preset_lbl_ = label("Preset\nin use", f_small);
-    dg->add(preset_lbl_, 0, 5, text_w("Preset", f_small) + S(3), line_h(f_small) * 2 + S(2), W_);
+    dg->add(preset_lbl_, 0, 6, text_w("Preset", f_small) + S(3), line_h(f_small) * 2 + S(2), W_);
     preset_dial_.show(store.num("preset") - 1);
     preset_dial_.filled = [this](int at) { return preset(at).has_value(); };
     preset_dial_.on_move = [this](int at) { preset_moved(at); };
@@ -259,9 +282,9 @@ void App::build_ui() {
         l = label(name + "\n100 %", f_small);
         dg->add(l, 0, at + 1, text_w(name, f_small) + S(3), line_h(f_small) * 2 + S(2), W_);
     };
-    dial(out_dial_, out_lbl_, "Output", 6);
-    dial(in_dial_, in_lbl_, "Input", 8);
-    dial(sq_dial_, sq_lbl_, "Squelch", 10);
+    dial(out_dial_, out_lbl_, "Output", 7);
+    dial(in_dial_, in_lbl_, "Input", 9);
+    dial(sq_dial_, sq_lbl_, "Squelch", 11);
     sq_dial_.show(store.num("squelch"));
     out_dial_.on_turn = [this](int v, bool done) { output_turned(v, done); };
     in_dial_.on_turn = [this](int v, bool done) { input_turned(v, done); };
@@ -313,9 +336,13 @@ void App::build_ui() {
         ti.lpszText = LPSTR_TEXTCALLBACKW;
         SendMessageW(tips_, TTM_ADDTOOLW, 0, (LPARAM)&ti);
     }
+    hint_on(mode_btn_, "The mode OpenRTTY receives and sends now.\nClick: RTTY or PSK31 (Ctrl+M)");
+    hint_on(auto_, "When the present mode hears nothing for 5 seconds and the other one is on the band,\nOpenRTTY changes to it. Not during a contact, a contest or while you type.");
+    hint_on(rec_btn_, "Records the sound of the radio in a WAV file.\nFile > Open the recordings folder");
+    hint_on(lock_, "You send where you sent before, wherever you listen.");
     Grid* ms = mg->add_grid(0, 1, N_);
     ms->vgap = S(3);
-    bank_ = combo(BANKS(), false, BANKS()[std::clamp(store.num("bank"), 0, 2)], [this]() { store.set("bank", std::to_string(SendMessageW(bank_, CB_GETCURSEL, 0, 0))); fill_macros(); });
+    bank_ = combo(BANKS(), false, BANKS()[std::clamp(store.num(bank_key()), 0, 3)], [this]() { store.set(bank_key(), std::to_string(SendMessageW(bank_, CB_GETCURSEL, 0, 0))); fill_macros(); });
     ms->add(bank_, 0, 0, bw, eh, EW);
     ms->add(button("Edit messages", [this]() { open_macros(this); }), 1, 0, bw, bh, EW);
 
@@ -328,7 +355,8 @@ void App::build_ui() {
     rig_lbl_ = label("", nullptr, SS_CENTERIMAGE | SS_ENDELLIPSIS);
     rp->add(rig_lbl_, 0, 1, S(330), line_h() + S(6), EW);
     rp->col_weight(1, 1);
-    rp->add(button("Radio to RTTY", [this]() { radio_mode(); }), 0, 2, button_w("Radio to RTTY"), bh, W_);
+    rig_btn_ = button("Radio to RTTY", [this]() { radio_mode(); });
+    rp->add(rig_btn_, 0, 2, button_w("Radio to PSK31"), bh, W_);
     rp->add(button("Tune radio to signal", [this]() { net_radio(); }), 0, 3, button_w("Tune radio to signal"), bh, W_);
     rp->add(button("Edit", [this]() { edit_contact(); }), 0, 4, button_w("Edit"), bh, W_, 1, 1, {S(10), 0, 0, 0});
     rp->add(button("Delete", [this]() { delete_contacts(); }), 0, 5, button_w("Delete"), bh, W_);
@@ -336,7 +364,7 @@ void App::build_ui() {
     rp->add(count_, 0, 6, S(230), bh, E_);
 
     log_.attach(this, listview());
-    log_.columns({"Date", "UTC", "Call", "Band", "Freq", "Sent", "Rcvd", "Exch sent", "Exch rcvd", "Name", "St", "Contest", "OpenLogBook"}, {84, 50, 100, 50, 84, 50, 50, 100, 100, 90, 40, 110, 130});
+    log_.columns({"Date", "UTC", "Call", "Band", "Mode", "Freq", "Sent", "Rcvd", "Exch sent", "Exch rcvd", "Name", "St", "Contest", "OpenLogBook"}, {84, 50, 100, 50, 60, 84, 50, 50, 100, 100, 90, 40, 110, 130});
     log_.on_dblclick = [this]() { edit_contact(); };
     log_.on_key = [this](int vk) { if (vk == VK_DELETE) delete_contacts(); };
     root.add(log_.hwnd, 2, 0, S(800), S(90), NSEW);
@@ -350,9 +378,20 @@ void App::build_ui() {
     sb->add(olb_lbl_, 0, 1, S(330), line_h() + S(2), E_);
     on_command(olb_lbl_, [this](int code) { if (code == STN_CLICKED) open_settings(this, 4); });
     on_theme = [this]() { theme_changed(); };
+    show_mode();
+}
+void App::hint_on(HWND h, const Str& t) {
+    hints_[h] = t;
+    TOOLINFOW ti{};
+    ti.cbSize = TTTOOLINFOW_V2_SIZE;
+    ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+    ti.hwnd = hwnd;
+    ti.uId = (UINT_PTR)h;
+    ti.lpszText = LPSTR_TEXTCALLBACKW;
+    SendMessageW(tips_, TTM_ADDTOOLW, 0, (LPARAM)&ti);
 }
 void App::fill_macros() {
-    const int bank = std::clamp(store.num("bank"), 0, 2);
+    const int bank = std::clamp(store.num(bank_key()), 0, 3);
     SendMessageW(bank_, CB_SETCURSEL, bank, 0);
     for (int i = 0; i < MACROS; i++) set_text(macro_[i], "F" + std::to_string(i + 1) + " " + u::replace_all(macro(store, bank, i).label, "&", "&&"));
 }
@@ -461,12 +500,16 @@ void App::draw_waterfall(Graphics& g, int w, int h) {
         SolidBrush b(c);
         g.DrawString(t, -1, &f, PointF(at(hz) - S(5), (REAL)top + S(1)), &b);
     };
-    marker(t.mark, L"M", Color(255, 0xff, 0x60, 0x50));
-    marker(t.space, L"S", Color(255, 0x60, 0xd0, 0xff));
-    if (store.on("tx_lock") && store.get("method") != "fsk") {
+    if (psk()) marker(t.mark, L"P", Color(255, 0xff, 0x60, 0x50));
+    else {
+        marker(t.mark, L"M", Color(255, 0xff, 0x60, 0x50));
+        marker(t.space, L"S", Color(255, 0x60, 0xd0, 0xff));
+    }
+    if (store.on("tx_lock") && method() != "fsk") {
         const Tones x = tones(tx_middle_);
         Pen p(Color(255, 0xff, 0xd0, 0x40), (REAL)S(3));
-        g.DrawLine(&p, at(std::min(x.mark, x.space)), (REAL)S(2), at(std::max(x.mark, x.space)), (REAL)S(2));
+        const double wide = psk() ? 25 : 0;
+        g.DrawLine(&p, at(std::min(x.mark, x.space) - wide), (REAL)S(2), at(std::max(x.mark, x.space) + wide), (REAL)S(2));
     }
 }
 void App::draw_cross(Graphics& g, int w, int h) {
@@ -475,6 +518,15 @@ void App::draw_cross(Graphics& g, int w, int h) {
     g.DrawLine(&axis, w / 2, 0, w / 2, h);
     g.DrawLine(&axis, 0, h / 2, w, h / 2);
     if (cross_pts_.size() < 2 || engine.sending()) return;
+    if (psk()) {                                             // the last symbols: a good signal points straight up and down
+        const REAL r = std::min(w, h) * 0.45f;
+        for (size_t i = 0; i < cross_pts_.size(); i++) {
+            const BYTE a = (BYTE)(40 + 200 * (i + 1) / cross_pts_.size());
+            Pen hand(engine.receiving() ? Color(a, 0x60, 0xe8, 0x80) : Color((BYTE)(a / 2), 0x80, 0xa0, 0x90), (REAL)S(2));
+            g.DrawLine(&hand, w / 2.0f, h / 2.0f, w / 2.0f + cross_pts_[i].mark * r, h / 2.0f - cross_pts_[i].space * r);
+        }
+        return;
+    }
     std::vector<PointF> p;
     for (auto& c : cross_pts_) p.push_back({(REAL)(w / 2 + c.mark * w * 0.45), (REAL)(h / 2 - c.space * h * 0.45)});
     Pen line(engine.receiving() ? Color(200, 0x60, 0xe8, 0x80) : Color(110, 0x80, 0xa0, 0x90));

@@ -2,11 +2,24 @@
 1 ICON "openrtty.ico"
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "openrtty.manifest"
 GUIDE RCDATA "guide.txt"
+GUIDE_ALC RCDATA "guide/alc.png"
+GUIDE_BACKUP RCDATA "guide/backup.png"
+GUIDE_CONTROLS RCDATA "guide/controls.png"
+GUIDE_CROSS RCDATA "guide/cross.png"
+GUIDE_DIALS RCDATA "guide/dials.png"
+GUIDE_KEYING RCDATA "guide/keying.png"
+GUIDE_MAIN RCDATA "guide/main.png"
+GUIDE_MESSAGES RCDATA "guide/messages.png"
+GUIDE_PLACES RCDATA "guide/places.png"
+GUIDE_PSK31 RCDATA "guide/psk31.png"
+GUIDE_RADIO RCDATA "guide/radio.png"
+GUIDE_SOUND RCDATA "guide/sound.png"
+GUIDE_SPEAKERS RCDATA "guide/speakers.png"
 SPLASH RCDATA "../icons/openrtty.png"
 
 1 VERSIONINFO
-FILEVERSION 1,8,0,0
-PRODUCTVERSION 1,8,0,0
+FILEVERSION 1,9,0,0
+PRODUCTVERSION 1,9,0,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -16,9 +29,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "AD8MP"
       VALUE "FileDescription", "OpenRTTY radioteletype for amateur radio"
-      VALUE "FileVersion", "1.8.0"
+      VALUE "FileVersion", "1.9.0"
       VALUE "ProductName", "OpenRTTY"
-      VALUE "ProductVersion", "1.8.0"
+      VALUE "ProductVersion", "1.9.0"
       VALUE "OriginalFilename", "openrtty.exe"
     END
   END
