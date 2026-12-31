@@ -428,11 +428,12 @@ void App::preset_chosen(int at) {
     }
 }
 void App::show_speaker() {
-    set_text(spk_lbl_, "Speakers\n" + std::to_string(spk_dial_.value()) + " %" + (store.on("spk_sq") ? " SQL" : ""));
+    set_text(spk_lbl_, "Speakers\n" + (spk_dial_.value() && !spk_told_.empty() ? Str("no sound") : std::to_string(spk_dial_.value()) + " %" + (store.on("spk_sq") ? " SQL" : "")));
     engine.speaker(spk_dial_.value() / 100.0, store.on("spk_sq"));
 }
 void App::speaker_turned(int v, bool done) {
     if (done) keep_dials({{"spk_vol", std::to_string(v)}});
+    if (v && !spk_told_.empty()) status(spk_told_ + ".", true);   // why it stays silent
     show_speaker();
 }
 void App::preset_kept(int at) {
@@ -502,7 +503,7 @@ void App::update_book(bool all) {
 void App::slow_tick() {
     show_dials();
     const Str quiet = engine.speaker_problem();
-    if (quiet != spk_told_) { spk_told_ = quiet; if (!quiet.empty()) status(quiet + ".", true); }
+    if (quiet != spk_told_) { spk_told_ = quiet; if (!quiet.empty()) status(quiet + ".", true); show_speaker(); }
     const RadioState now = radio.state();
     const bool sending = engine.sending();
     rig_ = now;

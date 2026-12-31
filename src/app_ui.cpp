@@ -242,7 +242,8 @@ void App::build_ui() {
     spk_dial_.on_click = [this]() {
         keep_dials({{"spk_sq", store.on("spk_sq") ? "0" : "1"}});
         show_speaker();
-        status(store.on("spk_sq") ? "The squelch also silences the speakers." : "The speakers play all that the radio hears, whatever the squelch does.");
+        if (!spk_told_.empty()) status(spk_told_ + ".", true);
+        else status(store.on("spk_sq") ? "The squelch also silences the speakers." : "The speakers play all that the radio hears, whatever the squelch does.");
     };
     show_speaker();
     dg->add(preset_dial_.create(this), 0, 4, S(54), S(54), W_);

@@ -23,7 +23,8 @@ public:
             snd::Samples x;
             if (queued < 0.02) x.assign((size_t)(rate_ * 0.1), 0);   // a reserve, as the sound comes in pieces
             const double to = open ? volume * volume : 0, step = 1.0 / (0.01 * rate_);   // squared, as the ear hears; without clicks
-            for (int16_t v : s) {
+            for (size_t i = s.size() - std::min(s.size(), (size_t)rate_ / 2); i < s.size(); i++) {   // after a sleep of the computer there is a lot: only the end
+                const int16_t v = s[i];
                 gain_ += std::clamp(to - gain_, -step, step);
                 x.push_back((int16_t)std::lround(v * gain_));
             }
@@ -68,7 +69,7 @@ private:
         const auto outs = snd::devices(false);
         for (auto& d : outs) if (d.id == out_) radio.push_back(d.name);
         for (auto& d : outs) if (d.id == id_) {
-            if (is_radio(d, out_, radio)) throw snd::SoundError("The speakers stay silent: Windows has " + d.name + " as its usual output, and that is the radio. Choose your speakers in Windows Settings > System > Sound");
+            if (is_radio(d, out_, radio)) throw snd::SoundError("Speakers silent: the usual output of Windows is the radio. Choose your speakers in Windows Settings > System > Sound");
             stream_ = std::make_unique<snd::Stream>(d, rate_, 20, 40);
             return;
         }
