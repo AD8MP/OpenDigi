@@ -54,16 +54,17 @@ struct Heard { char c = 0; uint8_t code = 0; float quality = 0; };   // c 0: a s
 // in between is printed as well; when the station stops, the proof only shrinks, and nothing more is printed.
 struct Proof {
     double usual, enough;                                  // a little over what noise gives; how much proof opens it
-    double sum = 0, start = 0, last = -1e9, from = 0;      // when the proof began, when there was enough the last time, and from where on it is text
+    double sum = 0, start = 0, last = -1e9, from = 0, gap = 0, back = 0;   // gap to back: the last fade in it. when the proof began, when there was enough the last time, and from where on it is text
     void add(double clear, double now, double fade) {      // fade: how long one may last
         if (sum <= 0) start = now;
         sum = sum + clear - usual < 0 ? 0 : sum + clear - usual;
         if (sum < enough) return;
         sum = enough;
         if (now - last > fade) from = start;
+        else if (now - last > 8) { gap = last; back = now; }
         last = now;
     }
-    void reset() { sum = start = from = 0; last = -1e9; }
+    void reset() { sum = start = from = gap = back = 0; last = -1e9; }
 };
 class Decoder {
 public:
@@ -131,6 +132,8 @@ private:
     std::deque<Waiting> waiting_;                          // for the proof
     Proof proof_{0.52, 1.1};
     double text_from_ = 0;
+    uint8_t before_[2] = {};                               // the codes of the last two letters
+    int again_ = 0;                                        // how long they repeat
     void prove(const Letter& l);
     void put(uint8_t code, double q, std::vector<Heard>& out);
     std::deque<Heard> held_;                               // decoded while the squelch was still closed

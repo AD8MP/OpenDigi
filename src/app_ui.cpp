@@ -364,6 +364,7 @@ void App::build_ui() {
     hint_on(auto_, "When the present mode hears nothing for 5 seconds and the other one is on the band,\nOpenRTTY changes to it. Not during a contact, a contest or while you type.");
     hint_on(rec_btn_, "Record: the sound of the radio, in a WAV file. Click again to stop.\nFile > Open the recordings folder");
     hint_on(play_btn_, "Play Back: the last recording, on the computer's speakers. Click again to stop.\nRight click: choose a recording");
+    hint_on(sq_dial_.box.hwnd, "How clear a signal must be before its letters are printed.\nClick: automatic, or by hand again");
     hint_on(lock_, "You send where you sent before, wherever you listen.");
     Grid* ms = mg->add_grid(0, 1, N_);
     ms->vgap = S(3);

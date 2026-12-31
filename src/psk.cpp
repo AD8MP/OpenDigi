@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "psk.h"
 #include <algorithm>
 #include <cmath>
@@ -5,6 +6,7 @@
 #include <cstring>
 
 namespace psk {
+static const double LEAST = getenv("LEAST") ? atof(getenv("LEAST")) : 0;
 static const double PI = 3.14159265358979323846;
 static const double CUT = 23, KEEP = 0.5;                    // Hz of the narrow filter; how much the symbols before count. Both tried out in noise and fading
 
@@ -256,7 +258,7 @@ void Decoder::print() {
     while (!waiting_.empty()) {
         const double at = (double)waiting_.front().first;
         if (at > proof_.last) { if (at > (double)now_ - 20 * BAUD) break; }
-        else if (at >= proof_.from) out_.push_back(waiting_.front().second);
+        else if (at >= proof_.from && !(at > proof_.gap && at < proof_.back && waiting_.front().second.quality < LEAST)) out_.push_back(waiting_.front().second);
         waiting_.pop_front();
     }
 }

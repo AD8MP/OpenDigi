@@ -397,7 +397,7 @@ void Grid::show(bool on) {
 }
 void Grid::enable(bool on) {
     for (auto& it : items) {
-        if (it.hwnd && !it.group) EnableWindow(it.hwnd, on);
+        if (it.hwnd && !it.group && !GetPropW(it.hwnd, L"OpenRttyHint")) EnableWindow(it.hwnd, on);
         if (it.sub) it.sub->enable(on);
     }
 }

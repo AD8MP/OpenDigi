@@ -47,7 +47,7 @@ static Sound psk31(double hz, const Str& text) {
     psk::Modulator m(RATE, hz);
     Sound v;
     m.start(v, 1.5);
-    for (char c : text) m.put((unsigned char)c, v);
+    for (char c : text) { m.put((unsigned char)c, v); if (c == '\n') m.idle(v, 80); }   // thinks for a moment: its IMD can be measured
     m.finish(v);
     return v;
 }
@@ -338,8 +338,8 @@ int main(int argc, char** argv) {
     save(*crop(*p, {fall.left - S(4), fall.top - S(4), cross.right + S(4), tr.top + S(70)}), "controls");
     save(*crop(*p, {spk.left - S(54), tr.top - S(60), sql.right + S(6), tr.top - S(2)}), "dials");
     Pic cross_rtty = crop(*p, cross), spk_on = crop(*p, {spk.left - S(54), tr.top - S(58), spk.right + S(4), tr.top - S(2)});
-    POINT at{(spk.left - S(26)), spk.top + S(14)};           // a click on the dial: SQL off
-    {
+    auto click = [&](const RECT& name) {                     // on the dial left of its name
+        const POINT at{name.left - S(26), name.top + S(14)};
         const RECT f = frame(h);
         POINT q{at.x + f.left, at.y + f.top};
         ScreenToClient(h, &q);
@@ -348,7 +348,20 @@ int main(int argc, char** argv) {
         PostMessageW(dial, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(q.x, q.y));
         PostMessageW(dial, WM_LBUTTONUP, 0, MAKELPARAM(q.x, q.y));
         Sleep(800);
+    };
+    auto dial_at = [&](const RECT& name) { return crop(*take(h), {name.left - S(54), tr.top - S(58), name.right + S(4), tr.top - S(2)}); };
+    Pic by_hand = dial_at(sql);
+    click(sql);
+    Pic by_itself = dial_at(sql);
+    click(sql);
+    {
+        Sheet t(640, 130, Color(0xff, 0xff, 0xff));
+        t.put(*by_hand, 110, 16); t.put(*by_itself, 420, 16);
+        t.text(L"By hand", 160, 88, 14, false, Color(0x20, 0x20, 0x20), StringAlignmentCenter);
+        t.text(L"Automatic", 470, 88, 14, false, Color(0x20, 0x20, 0x20), StringAlignmentCenter);
+        save(t.bm, "squelch");
     }
+    click(spk);                                              // SQL off
     Pic spk_off = crop(*take(h), {spk.left - S(54), tr.top - S(58), spk.right + S(4), tr.top - S(2)});
     {
         Sheet t(640, 130, Color(0xff, 0xff, 0xff));

@@ -31,6 +31,7 @@ HWND add_label(Window* w, Grid* g, int r, int c, const Str& t, int sticky = E_, 
 void hint(Window* w, Grid* g, int r, int c, const Str& t, int lines = 1, int span = 1) {
     HWND h = w->label(t, f_small);
     w->color(h, GREY);
+    SetPropW(h, L"OpenRttyHint", (HANDLE)1);                 // is never disabled: Windows would write it in white
     g->add(h, r, c, lines > 1 ? S(600) : text_w(t, f_small) + S(12), line_h(f_small) * lines + S(4), W_, span, 1, {S(2), S(1), 0, S(3)});
 }
 void fit_window(Window* w) {

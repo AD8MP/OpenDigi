@@ -15,6 +15,7 @@ GUIDE_PLAY RCDATA "guide/play.png"
 GUIDE_PSK31 RCDATA "guide/psk31.png"
 GUIDE_RADIO RCDATA "guide/radio.png"
 GUIDE_SOUND RCDATA "guide/sound.png"
+GUIDE_SQUELCH RCDATA "guide/squelch.png"
 GUIDE_SPEAKERS RCDATA "guide/speakers.png"
 SPLASH RCDATA "../icons/openrtty.png"
 

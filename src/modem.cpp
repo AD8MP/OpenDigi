@@ -284,7 +284,17 @@ void Decoder::print() {
 }
 void Decoder::prove(const Letter& l) {
     waiting_.push_back({l.at, l.code, l.clear});
-    proof_.add(l.clear, l.at, 2.0 * RATE / THIN);
+    // Letters that repeat prove little: a carrier, PSK31 or the picture of FT8 read as RTTY gives VSVSVS or QQQQ, clear and without end.
+    // Only RYRY is sent on purpose. And a tone beside the passband of the radio leaves the other one alone in the noise: that looks clear too
+    const uint8_t R = 10, Y = 21;
+    const bool same = l.code == before_[0] || l.code == before_[1], ry = (l.code == R && before_[0] == Y) || (l.code == Y && before_[0] == R);
+    again_ = same && !ry ? again_ + 1 : 0;
+    before_[1] = before_[0];
+    before_[0] = l.code;
+    double clear = l.clear;
+    if (again_) clear = std::min(clear, l.code == LTRS || again_ < 5 ? proof_.usual : proof_.usual - 0.2);
+    if (std::fabs(balance()) > 18) clear = std::min(clear, proof_.usual - 0.2);
+    proof_.add(clear, l.at, 2.0 * RATE / THIN);
     while (!waiting_.empty()) {
         const Waiting w = waiting_.front();
         if (w.at > proof_.last) { if (w.at > l.at - 20.0 * RATE / THIN) break; }

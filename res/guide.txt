@@ -119,6 +119,7 @@ The squelch decides how clear a signal must be before its letters are printed. I
 - A strong signal opens it at once. A weak one that can still be read opens it a few seconds later, and then the text of these seconds appears as well.
 - In a short fade the text waits. When the station comes back, it goes on with what was read in between. When the station has stopped, nothing more is printed.
 - Noise alone prints nothing.
+![squelch|Left: the squelch as you set it. Right: automatic, after a click on the dial.]
 It works for RTTY and PSK31, and helps weak RTTY stations most. OpenRTTY remembers whether it is on.
 ## By hand
 @About 50 % | The best place to start. Noise alone prints nothing, and most signals print.
