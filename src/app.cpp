@@ -921,7 +921,6 @@ void App::slow_tick() {
     } else set_text(rig_lbl_, !now.on ? "No radio control: Freq is what you type" : now.error.empty() ? "Connecting to the radio..." : now.error);
 
     const Tones t = engine.heard_tones();
-    set_text(tone_lbl_, psk() ? u::fmt("PSK31  %4.0f Hz", t.mark) : u::fmt("M %4.0f  S %4.0f Hz", t.mark, t.space));
     engine.watch(may_switch());
     if (const Str p = engine.record_problem(); !p.empty()) status(p, true);
     if (const Str p = player_.problem(); !p.empty()) status(p + ". The recording is read all the same.", true);

@@ -2,6 +2,7 @@
 // tests/psk_test.cpp runs anywhere. How it works, and where the numbers come from, is in "How PSK31 works" in README.md.
 #pragma once
 #include "modem.h"
+#include <optional>
 
 namespace psk {
 constexpr double BAUD = 31.25;
@@ -34,6 +35,9 @@ public:
     double middle() const { return middle_ + drift_; }
     double quality() const { return quality_; }            // about 0.3 for noise, near 1 for a clean signal
     bool receiving() const { return open_; }
+    double spread() const;                                 // degrees: how far the phase of the last symbols was off; about 5 for a clean signal, 45 and more in noise
+    struct Imd { double db = 0; bool below = false; };     // the third order products beside an idle signal; below: weaker than that, they are lost in the noise
+    std::optional<Imd> imd() const { return imd_; }        // of the last time the station idled for 1.6 seconds
     double reversals() const { return turns_; }            // how many of the last symbols were a reversal: 0 is a plain carrier, 1 is idle
     double beat() const { return std::abs(clock_); }       // how much the height beats with the symbols: none for a steady tone or another mode
     bool afc = true;
@@ -59,12 +63,16 @@ private:
     C spin_{0, 0};                                         // how far off the frequency is
     double size_ = 0, good_ = 0, turns_ = 0, since_ = 0;
     // Reading: many possible texts are followed side by side, and a letter is printed when the text around it has settled which one it is
-    struct Letter { long at; char c; };
-    struct Way { C h{0, 0}, v{0, 0}; unsigned bits = 0; int zeros = 0; double cost = 0; std::vector<Letter> text; };   // h: the signal, v: its change
+    struct Letter { long at; char c; bool weak; };
+    struct Way { C h{0, 0}, v{0, 0}; unsigned bits = 0; int zeros = 0; double cost = 0; std::vector<Letter> text; double sum = 0; int n = 0; };   // h: the signal, v: its change; sum: its power in the letter that comes in, over n symbols
     static constexpr long WAIT = 16;                       // symbols until a letter is printed
     std::vector<Way> ways_;
     long now_ = 0, good_at_ = 0;
     double noise_ = 0, power_ = 0;
+    void measure();
+    std::optional<Imd> imd_;
+    std::vector<C> wide_;                                  // the last seconds before the narrow filter
+    int idle_ = 0;                                         // reversals in a row
     void read(C z);
     void print();
     bool open_ = false;

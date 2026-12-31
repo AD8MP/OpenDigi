@@ -50,6 +50,10 @@ public:
     Str record_problem();                                     // once: it stopped by itself
     double level() const { return level_; }                   // loudest, 0 to 1
     double quality() const { return quality_; }
+    struct Psk { bool on = false; double spread = 0; std::optional<psk::Decoder::Imd> imd; };
+    struct Rtty { bool on = false; double noise = 0, balance = 0; };               // dB
+    Rtty rtty_signal() { std::lock_guard<std::mutex> g(mx_); return rtty_signal_; }
+    Psk psk_signal() { std::lock_guard<std::mutex> g(mx_); return psk_signal_; }   // how clean the received PSK31 signal is; on: there is one
     bool receiving() const { return receiving_; }
     Str listen_problem();
     // ---- send
@@ -76,6 +80,8 @@ private:
     std::thread rx_, tx_;
     std::mutex mx_;
     std::atomic<bool> stop_rx_{false}, afc_{true}, retune_{false}, replay_{false}, receiving_{false};
+    Psk psk_signal_;
+    Rtty rtty_signal_;
     std::atomic<double> squelch_{0.6}, level_{0}, quality_{0}, send_level_{50}, gain_{1}, spk_{0};
     std::atomic<bool> spk_sq_{false}, play_{false}, psk_{false}, watch_{false}, recording_{false};
     std::atomic<double> recorded_{0};

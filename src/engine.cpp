@@ -150,6 +150,8 @@ void Engine::hear(Settings s, Str id) {
                 else cross_.assign(d.cross.begin(), d.cross.end());
                 if (!retune_) now_ = psk31 ? Tones{p.middle(), p.middle()} : Tones{d.mark(), d.space()};
                 quality_ = psk31 ? p.quality() : d.quality();
+                rtty_signal_ = !psk31 && !sending_ && d.receiving() && level_ > 0.003 ? Rtty{true, spec_->over_noise(d.mark(), d.space()), d.balance()} : Rtty{};
+                psk_signal_ = psk31 && !sending_ ? Psk{p.receiving() && level_ > 0.003, p.spread(), p.imd()} : Psk{};
                 receiving_ = (psk31 ? p.receiving() : d.receiving()) && !sending_;
                 // the last seconds, and the other mode in them
                 if (sending_) past_.clear();

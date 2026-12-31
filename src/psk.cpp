@@ -94,6 +94,9 @@ void Decoder::tune(double middle) {
     ways_.clear();
     now_ = 0;
     noise_ = power_ = 0;
+    imd_.reset();
+    wide_.clear();
+    idle_ = 0;
     good_at_ = 0;
     points.clear();
 }
@@ -112,6 +115,8 @@ void Decoder::feed(const float* p, size_t n) {
         C z;
         for (size_t k = 0; k < fir_.size(); k++) z += d_[k] * fir_[k];
         b_.push_back(z); b_.pop_front();
+        wide_.push_back(z);
+        if (wide_.size() > 1600) wide_.erase(wide_.begin(), wide_.begin() + 800);
         z = 0;
         for (size_t k = 0; k < shape_.size(); k++) z += b_[k] * shape_[k];
         sample(z);
@@ -143,6 +148,8 @@ void Decoder::symbol(C z) {
     if (points.size() > 24) points.pop_front();
     ref_ = (same ? ref_ : -ref_) * KEEP + z;
     good_ += (std::cos(2 * miss) - good_) / 20;
+    idle_ = same ? 0 : idle_ + 1;
+    if (idle_ >= 58 && idle_ % 8 == 2) measure();
     turns_ += ((same ? 0.0 : 1.0) - turns_) / 32;
     quality_ = 0.3 + 0.7 * std::max(0.0, good_);
     // the frequency: twice the turn from one symbol to the next is the same with and without a reversal
@@ -153,14 +160,42 @@ void Decoder::symbol(C z) {
     const bool was = open_;
     open_ = quality_ > squelch - (was ? 0.05 : 0) && turns_ > 0.03;   // a plain carrier is no PSK31
     if (open_) good_at_ = now_ + 1;
+    else if (now_ > good_at_ + 60) imd_.reset();              // that station is gone
     read(z);
+}
+double Decoder::spread() const { return std::min(90.0, std::sqrt(-std::log(std::clamp(good_, 1e-4, 1.0)) / 2) * 180 / PI); }
+// An idle station sends two tones, half the symbol rate at each side of its middle. An overdriven one adds two more, three times as far away.
+// Between them nothing is sent: what is there is noise
+void Decoder::measure() {
+    const size_t n = 800;                                    // 1.6 seconds
+    if (wide_.size() < n) return;
+    const C* x = &wide_[wide_.size() - n];
+    const double rate = RATE / (double)THIN;
+    auto power = [&](double hz) {
+        const C step = std::polar(1.0, -2 * PI * hz / rate);
+        C turn(1, 0), sum;
+        for (size_t i = 0; i < n; i++) { sum += x[i] * turn * (0.5 - 0.5 * std::cos(2 * PI * (double)i / (double)n)); turn *= step; }
+        double pass = 0;                                     // what the filter before leaves of it
+        for (size_t k = 0; k < fir_.size(); k++) pass += fir_[k] * std::cos(2 * PI * hz / RATE * ((double)k - (double)(fir_.size() - 1) / 2));
+        return std::norm(sum) / (pass * pass);
+    };
+    auto line = [&](double hz) { double p = 0; for (double d = -0.6; d <= 0.61; d += 0.3) p = std::max(p, power(hz + d)); return p; };
+    const double a = line(-BAUD / 2), b = line(BAUD / 2), low = line(-BAUD * 1.5), high = line(BAUD * 1.5);
+    double noise = 0;
+    for (double hz : {-56.0, -39.0, -36.0, 36.0, 39.0, 56.0}) noise += power(hz) / 6;
+    if (a <= 0 || b <= 0 || a > 4 * b || b > 4 * a) return;  // fading between them
+    const double main = (a + b) / 2, third = std::max(low, high);
+    const bool below = third < 5 * noise;
+    const double db = 10 * std::log10(std::max(below ? 5 * noise : third, 1e-30) / main);
+    if (db > (below ? -20 : -3)) return;                     // too weak a signal to tell
+    imd_ = Imd{db, below};
 }
 // Which letters were sent? In a fade one symbol alone tells nothing: the phase then runs through half a circle without a reversal. So the
 // possible texts are followed side by side. Each has its own idea of how strong the signal is, in which phase, and where both are going, and
 // pays for what does not fit. Only one way is kept for each beginning of a letter, the cheapest. Half a second later they agree on what was sent.
 void Decoder::read(C z) {
     constexpr double GAIN = 0.5, SPEED = 0.2, DAMP = 0.8;    // how fast the ideas follow. Tried out with fading of 0.25 to 1.2 Hz
-    constexpr double NO_CODE = 6, RARE = 3;                  // what a letter that does not exist costs, and one that hardly anybody types
+    constexpr double NO_CODE = 6, RARE = 3, WEAK = 0.5;                  // what a letter that does not exist costs, and one that hardly anybody types. WEAK: a letter with less than half the power of the noise is a guess and is left out
     now_++;
     power_ += (std::norm(z) - power_) / std::min(60.0, now_ + 1.0);
     if (ways_.empty()) { ways_.push_back({}); ways_[0].h = z; ways_[0].bits = 0x7ff; noise_ = std::norm(z) * 0.1; return; }   // in the middle of something
@@ -182,13 +217,15 @@ void Decoder::read(C z) {
             bits = 0;
             zeros = 2;
         }
+        const double sum = w.sum + std::norm(there);
+        const int n = w.n + 1;
         if (end) cost += c < 0 ? NO_CODE : (c < 32 && c != '\n' && c != '\r' && c != '\b') || (c >= 32 && std::strchr("|`{}~^[]\\_<>#$%;*", c)) ? RARE : 0;
         Way* same = nullptr;
         for (auto& x : next) if (x.bits == bits && x.zeros == zeros) { same = &x; break; }
         if (same && same->cost <= cost) continue;
         if (!same) { next.push_back({}); same = &next.back(); }
-        *same = {there + miss * GAIN, (one ? w.v : -w.v) * DAMP + miss * SPEED, bits, zeros, cost, w.text};
-        if (end && c >= 0) same->text.push_back({now_, (char)c});
+        *same = {there + miss * GAIN, (one ? w.v : -w.v) * DAMP + miss * SPEED, bits, zeros, cost, w.text, zeros == 2 ? 0 : sum, zeros == 2 ? 0 : n};
+        if (end && c >= 0) same->text.push_back({now_, (char)c, c != ' ' && sum / n < WEAK * var});   // a space keeps words apart, and does no harm
     }
     std::sort(next.begin(), next.end(), [](const Way& a, const Way& b) { return a.cost < b.cost; });
     const double best = next[0].cost;
@@ -204,6 +241,7 @@ void Decoder::print() {
         std::vector<Way> keep;                               // the others do not count any more
         for (auto& w : ways_) if (!w.text.empty() && w.text[0].c == l.c && std::labs(w.text[0].at - l.at) <= 1) { w.text.erase(w.text.begin()); keep.push_back(std::move(w)); }
         ways_ = std::move(keep);
+        if (l.weak) continue;
         if (good_at_ < l.at) continue;                       // the squelch: no good signal, neither then nor in the half second since. So a short fade does not cut letters off
         rtty::Heard h;
         h.c = l.c;

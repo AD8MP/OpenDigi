@@ -106,6 +106,7 @@ void Decoder::tune(double mark, double space) {
     mark_ = mark; space_ = space; drift_ = 0;
     tm_ = ts_ = Tone();
     figures_ = false;
+    heard_[0][0] = heard_[0][1] = heard_[1][0] = heard_[1][1] = 0;
 }
 void Decoder::feed(const float* p, size_t n) {
     for (size_t i = 0; i < n; i++) {
@@ -230,6 +231,25 @@ void Decoder::decide(int way, size_t start) {
     r.next = (double)best + 6.55 * bit_;
     r.letters.push_back(l);
 }
+void Decoder::weigh(const Letter& l) {                       // each letter has a start bit, which is space, and a stop bit, which is mark
+    double p[2][2] = {}, n[2] = {};
+    for (int k = 0; k <= 6; k++) {
+        const size_t i = (size_t)std::lround(l.at + k * bit_) - base_;
+        if (i >= tones_.size()) return;
+        const int space = k == 0 || (k < 6 && !(l.code >> (k - 1) & 1));
+        p[0][space] += std::norm(tones_[i].first);
+        p[1][!space] += std::norm(tones_[i].second);
+        n[space]++;
+    }
+    for (int t = 0; t < 2; t++) for (int off = 0; off < 2; off++) {
+        double& h = heard_[t][off];
+        h += (p[t][off] / n[t ^ off] - h) * (h > 0 ? 0.1 : 1);
+    }
+}
+double Decoder::balance() const {
+    const double m = heard_[0][0] - heard_[0][1], s = heard_[1][0] - heard_[1][1], least = std::max(heard_[0][0], heard_[1][0]) * 1e-3 + 1e-18;
+    return 10 * std::log10(std::max(m, least) / std::max(s, least));
+}
 void Decoder::print() {
     // Every reader has read up to 16 bits ago. What is printed is 8 bits older (0.2 seconds), so that the choice can look ahead
     const double now = (double)(base_ + tones_.size() - 1) - 24 * bit_;
@@ -251,6 +271,7 @@ void Decoder::print() {
                 printed_ = l.at;
                 quality_ += (l.clear - quality_) * 0.25;
                 if (afc && l.clear > 0.72 && quality_ > std::max(0.62, squelch) && l.turned) drift_ = std::clamp(drift_ + std::clamp(l.turn, -20.0, 20.0) * 0.08, -60.0, 60.0);
+                weigh(l);
                 emit(l.code, l.clear);
             }
             q.pop_front();
@@ -340,6 +361,19 @@ double Spectrum::find(double about, double shift, double reach) const {
         if (std::min(lo, hi) > 4 * noise && v > most) { most = v; best = f; }
     }
     return best;
+}
+double Spectrum::over_noise(double mark, double space) const {
+    const double lo = std::min(mark, space), hi = std::max(mark, space);
+    auto line = [](double hz) { return std::clamp((int)std::lround(hz / HZ), 0, LINES - 1); };
+    auto middle = [&](double from, double to) {
+        std::vector<float> v(average_.begin() + line(from), average_.begin() + line(to) + 1);
+        std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+        return (double)v[v.size() / 2];
+    };
+    const double noise = std::min(middle(lo - 180, lo - 110), middle(hi + 110, hi + 180)) + 1e-14;   // the quieter side: beside the other one may be a station
+    double all = 0;
+    for (double f : {mark, space}) for (int k = line(f - 40); k <= line(f + 40); k++) all += average_[k] - noise;
+    return 10 * std::log10(std::max(all, noise * 0.1) / (noise * 2500 / HZ));
 }
 std::vector<double> Spectrum::humps(double width, double from, double to) const {
     std::vector<double> out;

@@ -60,6 +60,7 @@ public:
     double space() const { return space_ + drift_; }
     double quality() const { return quality_; }            // about 0.45 for noise, near 1 for a clean signal
     bool receiving() const { return open_; }
+    double balance() const;                                // dB: how much stronger the mark is than the space, over the last letters
     int reader() const { return used_; }                   // which of the readers prints now, for the tests
     bool afc = true;
     double squelch = 0.60;
@@ -83,6 +84,7 @@ private:
     Bit bit(const Reader& r, size_t start, double bits) const;
     double frame(const Reader& r, size_t t) const;
     void decide(int way, size_t start);
+    void weigh(const Letter& l);
     void print();
     void emit(uint8_t code, double q);
     Settings s_;
@@ -98,6 +100,7 @@ private:
     std::vector<double> match_;
     std::deque<C> bm_, bs_;
     Tone tm_, ts_;
+    double heard_[2][2] = {};                              // the power of the mark (0) and the space (1), when it is there (0) and when not (1)
     double both_ = 0;                                      // the usual level of the two together
     std::deque<std::pair<C, C>> tones_;                    // the two tones as they came, one for each Bit
     Reader readers_[WAYS];
@@ -124,6 +127,7 @@ public:
     static constexpr int LINES = 1366;
     // the pair of tones nearest to `about` (their middle), within `reach` Hz. 0: none
     double find(double about, double shift, double reach) const;
+    double over_noise(double mark, double space) const;    // dB: a signal of two tones against the noise beside it, in 2500 Hz as everybody counts it
     std::vector<double> humps(double width, double from, double to) const;   // the middles of signals about so wide, or narrower
 private:
     int hop_, since_ = 0;

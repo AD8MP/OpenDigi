@@ -231,8 +231,6 @@ void App::build_ui() {
     ctl->hgap = S(6);
     ctl->give = S(12);
     int c = 0;
-    tone_lbl_ = label("", f_mono_bold, SS_CENTERIMAGE);
-    ctl->add(tone_lbl_, 0, c++, text_w("M 2125  S 2295 Hz", f_mono_bold) + S(8), bh, W_);
     ctl->add(button("Find signal", [this]() { find_signal(middle_, 1200); }), 0, c++, button_w("Find signal"), bh, W_);
     auto chk = [&](HWND& h, const Str& t, const Str& key) { h = check(t, store.on(key), [this, key]() { set_option(key, store.on(key) ? "0" : "1"); }); ctl->add(h, 0, c++, text_w(t) + S(24), bh, W_); };
     chk(afc_, "AFC", "afc");
@@ -530,6 +528,30 @@ void App::draw_waterfall(Graphics& g, int w, int h) {
         Pen p(Color(255, 0xff, 0xd0, 0x40), (REAL)S(3));
         const double wide = psk() ? 25 : 0;
         g.DrawLine(&p, at(std::min(x.mark, x.space) - wide), (REAL)S(2), at(std::max(x.mark, x.space) + wide), (REAL)S(2));
+    }
+    // in the corners: the mode and where the cursor is, and how clean a PSK31 signal is
+    Font bold(segoe ? L"Segoe UI" : L"Liberation Sans", (REAL)S(13), FontStyleBold, UnitPixel);
+    auto corner = [&](const Str& s, bool left, Color c) {
+        const std::wstring t = u::W(s);
+        RectF box;
+        g.MeasureString(t.c_str(), -1, &bold, PointF(0, 0), &box);
+        box.Offset(left ? (REAL)0 : (REAL)w - box.Width, (REAL)S(4));
+        SolidBrush back(Color(190, 0x10, 0x16, 0x20)), b(c);
+        g.FillRectangle(&back, box);
+        g.DrawString(t.c_str(), -1, &bold, PointF(box.X, box.Y), &b);
+    };
+    corner(psk() ? u::fmt("PSK31  %.0f Hz", t.mark) : u::fmt("RTTY  M %.0f  S %.0f Hz", t.mark, t.space), true, Color(255, 0xff, 0xff, 0xff));
+    const Color none(255, 0xb0, 0xc0, 0xd0), green(255, 0x80, 0xe8, 0x90), yellow(255, 0xff, 0xd5, 0x4f), red(255, 0xff, 0x90, 0x70);
+    if (!psk()) {
+        const auto s = engine.rtty_signal();
+        const double off = std::abs(s.balance);
+        corner(s.on ? u::fmt("S/N %d dB   M/S %+d dB", (int)std::lround(s.noise), (int)std::lround(s.balance)) : Str("S/N --   M/S --"), false,
+               !s.on ? none : s.noise >= 3 && off < 6 ? green : s.noise < -3 || off > 12 ? red : yellow);
+    } else {
+        const auto s = engine.psk_signal();
+        const bool good = s.on && s.spread < 15 && (!s.imd || s.imd->db <= -20), bad_one = s.on && (s.spread > 25 || (s.imd && s.imd->db > -15));
+        corner(Str("IMD ") + (s.on && s.imd ? (s.imd->below ? "< " : "") + u::fmt("%.0f dB", s.imd->db) : Str("--")) + "   PD " + (s.on ? u::fmt("%.0f\xc2\xb0", s.spread) : Str("--")), false,
+               !s.on ? none : good ? green : bad_one ? red : yellow);
     }
 }
 void App::draw_cross(Graphics& g, int w, int h) {
