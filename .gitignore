@@ -3,6 +3,7 @@
 /build/
 /installer/build/
 /OpenRTTY-Setup-*.zip
+/OpenRTTY-Linux.tar.gz
 # your own contacts and settings: never commit these
 /data/
 *.adi

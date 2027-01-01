@@ -45,11 +45,15 @@ External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While 
 - A right click in the log transfers contacts to OpenLogBook, with the full frequency
 - A time limit for one transmission. Esc stops at once
 
+## Linux (64-bit Intel or AMD)
+1. Install Wine, for example `sudo apt install wine`.
+2. Get `OpenRTTY-Linux.tar.gz` from the [latest release](https://github.com/AD8MP/OpenRTTY/releases/latest), `tar -xzf OpenRTTY-Linux.tar.gz`, then run `./openrtty.sh` in the new folder. `README.txt` there tells about the COM ports and the sound.
+
 ## Your files
 Settings and contacts are in the folder `data` beside `openrtty.exe`: `settings.json` and `contacts.jsonl`. Without OpenLogBook the downloaded `callbook.db` is there too, and your recordings in `recordings`. **File > Backup** makes copies of the log and the settings. It is never put in the source repository.
 
 ## Build
-Windows: install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`) and run `build.bat`. Linux: `apt install mingw-w64 zip`, then `./build.sh`. `installer/build.bat` or `installer/build.sh` then makes the setup program and its zip.
+Windows: install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`) and run `build.bat`. Linux: `apt install mingw-w64 zip`, then `./build.sh`. `installer/build.bat` or `installer/build.sh` then makes the setup program and its zip, and `python linux/package.py` the download for Linux.
 
 Test of the modem, on any computer with g++:
 

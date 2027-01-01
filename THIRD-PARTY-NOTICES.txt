@@ -17,6 +17,9 @@ Hamlib (https://hamlib.github.io)
   Copyright (C) 2000-2026 Frank Singleton, Stephane Fillod and the Hamlib Group.
   GNU Lesser General Public License v2.1 or later, used here under the GNU GPL v3.0.
 
+SQLite (https://sqlite.org), libsqlite3-0.dll, in the download for Linux only
+  Public domain.
+
 GCC runtime libraries (libgcc, libstdc++)
   Copyright (C) Free Software Foundation, Inc. GNU General Public License v3 with the
   GCC Runtime Library Exception.
