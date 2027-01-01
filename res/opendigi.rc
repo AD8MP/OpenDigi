@@ -17,7 +17,7 @@ GUIDE_RADIO RCDATA "guide/radio.png"
 GUIDE_SOUND RCDATA "guide/sound.png"
 GUIDE_SQUELCH RCDATA "guide/squelch.png"
 GUIDE_SPEAKERS RCDATA "guide/speakers.png"
-SPLASH RCDATA "../icons/opendigi.png"
+SPLASH RCDATA "../icons/OpenDigi.png"
 
 1 VERSIONINFO
 FILEVERSION 1,15,0,0

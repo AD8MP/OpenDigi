@@ -409,7 +409,7 @@ If a backup at the end fails, for example because the USB stick is not there, Op
 Install OpenDigi there, choose **File > Backup > Restore from a backup**, then look at the sound devices and the COM port in Settings: they have other names there.
 # Your files
 Everything OpenDigi keeps is in the folder **data** beside opendigi.exe: settings.json, contacts.jsonl and the folder recordings. **File > Open the data folder** shows it.
-The picture at the start is icons\opendigi.png beside opendigi.exe. Click it to close it sooner.
+The picture at the start is icons\OpenDigi.png beside opendigi.exe. Click it to close it sooner.
 
 = Keys
 # All keys

@@ -43,9 +43,9 @@ void splash_activate_after(HWND h) {
 }
 
 void show_splash(int ms) {
-    // the picture: <exe>\icons\opendigi.png if present (so it can be replaced), else the copy built into the exe
+    // the picture: <exe>\icons\OpenDigi.png if present (so it can be replaced), else the copy built into the exe
     Str bytes;
-    Str file = u::path_join(u::path_join(u::app_dir(), "icons"), "opendigi.png");
+    Str file = u::path_join(u::path_join(u::app_dir(), "icons"), "OpenDigi.png");
     if (!u::file_exists(file) || !u::read_file(file, bytes) || bytes.empty()) bytes = load_resource(L"SPLASH");
     if (bytes.empty()) return;
     IStream* st = SHCreateMemStream((const BYTE*)bytes.data(), (UINT)bytes.size());
