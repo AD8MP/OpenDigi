@@ -19,7 +19,7 @@ public:
     }
     void feed(const rtty::Decoder& d, double over_noise, double seconds) {
         if (!more(d.receiving() && over_noise > -13 && (quiet_ > 2 || over_noise > db() - 15), d.tally(), over_noise, seconds)) return;   // the picture forgets a station slowly
-        put(clear() >= 0.97 ? 5 : clear() >= 0.8 ? 4 : clear() >= 0.5 ? 3 : 2, std::clamp((int)std::floor((db() + 12) / 3) + 1, 1, 9), 9);   // the tone is that of our own decoder
+        put(clear() >= 0.94 ? 5 : clear() >= 0.82 ? 4 : clear() >= 0.6 ? 3 : 2, std::clamp((int)std::floor((db() + 12) / 3) + 1, 1, 9), 9);   // the tone is that of our own decoder
     }
 private:
     double clear() const { return clear_ / (clear_ + doubt_); }

@@ -66,7 +66,8 @@ struct Proof {
     }
     void reset() { sum = start = from = gap = back = 0; last = -1e9; }
 };
-// Of the letters that came in: the clear ones, and those that were read in a fade or left out. What comes after the end does not count
+// Of the letters that came in: the clear ones, and those that were read in a fade or left out. What comes after the end does not count.
+// In RTTY the decoder adds them itself, for what the automatic squelch takes for text: so the letters that noise gives do not count
 struct Tally {
     double clear = 0, doubtful = 0;
     void add(bool good, double now, double fade) {

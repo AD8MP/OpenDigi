@@ -315,7 +315,7 @@ In PSK31 many give **RSQ** instead of RST: readability, strength, quality.
 RSQ 599 and RST 599 look the same, and either is understood. If somebody gives you less than 7 for quality, turn **Output** down.
 ## The report by itself
 OpenRTTY measures the station you hear and writes the report in **RST Sent**, once its callsign is in the box. The messages, with {RST}, and the log take it from there. It needs about four seconds of signal.
-- **Readability**: how many of the letters came in clearly.
+- **Readability**: how many of the letters came in clearly. In RTTY the letters that noise makes before and after a message do not count.
 - **Strength**: how far the signal is above the noise.
 - **Quality** in PSK31: the IMD, which can be measured only while the station idles for about two seconds. Without that it stays 9. In RTTY the third figure is always 9.
 A report that you type stays. Once a message with the report has gone out, it stays too, so that the log has what you sent. In contests it is always 599.

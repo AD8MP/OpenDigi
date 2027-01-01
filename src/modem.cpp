@@ -274,9 +274,8 @@ void Decoder::print() {
                 quality_ += (l.clear - quality_) * 0.25;
                 if (afc && l.clear > 0.72 && (automatic ? open_ || quality_ > 0.62 : quality_ > std::max(0.62, squelch)) && l.turned) drift_ = std::clamp(drift_ + std::clamp(l.turn, -20.0, 20.0) * 0.08, -60.0, 60.0);
                 weigh(l);
-                tally_.add(l.clear >= 0.5, l.at, 3.0 * RATE / THIN);
-                if (automatic) prove(l);
-                else emit(l.code, l.clear);
+                prove(l);                                    // also with the squelch set by hand, for the report
+                if (!automatic) emit(l.code, l.clear);
             }
             q.pop_front();
         }
@@ -300,6 +299,10 @@ void Decoder::prove(const Letter& l) {
         const Waiting w = waiting_.front();
         if (w.at > proof_.last) { if (w.at > l.at - 20.0 * RATE / THIN) break; }
         else if (w.at >= proof_.from) {
+            const double sure = std::clamp((w.q - 0.25) / 0.35, 0.0, 1.0);   // how many of such letters are right
+            tally_.clear += sure;
+            tally_.doubtful += 1 - sure;
+            if (!automatic) { waiting_.pop_front(); continue; }
             if (proof_.from != text_from_) { text_from_ = proof_.from; figures_ = false; }
             put(w.code, w.q, out_);
         }

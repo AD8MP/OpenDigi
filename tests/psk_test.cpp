@@ -204,7 +204,7 @@ int main() {
         for (auto [db, want] : std::vector<std::pair<double, std::string>>{{20, "599"}, {10, "589"}, {0, "559"}}) {
             Sound v = rtty45("CQ CQ DE W1XYZ W1XYZ THE QUICK BROWN FOX 599 001 CQ CQ DE W1XYZ", 1500, 1330);
             noise(v, db, 5);
-            for (double squelch : {0.65, 0.0}) { const auto got = report(v, squelch, 0, true); check(got == want, "RST of an RTTY station " + std::to_string((int)db) + " dB over the noise: " + got); }
+            for (double squelch : {0.65, 0.4, 0.0}) { const auto got = report(v, squelch, squelch == 0.4 ? 4 : 0, true); check(got == want, "RST of an RTTY station " + std::to_string((int)db) + " dB over the noise: " + got); }
         }
         {   // bent by too much sound: idles, then sends
             Modulator m(12000, 1500);

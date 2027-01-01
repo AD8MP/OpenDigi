@@ -12,7 +12,7 @@
 
 using Sound = std::vector<float>;
 static const size_t STEP = 600;
-struct Over { double from, to, db = 0, q = 0; int letters = 0; std::string text, report; };
+struct Over { double from, to, db = 0, q = 0; int letters = 0; std::string text, report, sure; };
 struct Collect {                                           // text with more than `gap` seconds between is another over
     double gap;
     std::vector<Over> overs;
@@ -23,10 +23,12 @@ struct Collect {                                           // text with more tha
             Over& o = overs.back();
             o.to = t; o.letters++; o.q += h.quality; o.db += db; o.report = report;
             o.text += h.c == '\n' ? '|' : h.c;
+            o.sure += (char)('0' + std::clamp((int)(h.quality * 10), 0, 9));
         }
     }
-    void print(FILE* f, const std::string& head) {
+    void print(FILE* f, const std::string& head, bool sure = false) {   // sure: below each letter how clear it was, 0 to 9
         for (auto& o : overs) fprintf(f, "%s %7.1f %7.1f  db %5.1f  q %.2f  n %4d  rst %s  %s\n", head.c_str(), o.from, o.to, o.db / o.letters, o.q / o.letters, o.letters, o.report.empty() ? "---" : o.report.c_str(), o.text.c_str());
+        if (sure) for (auto& o : overs) fprintf(f, "%s %7.1f\n%s\n%s\n", head.c_str(), o.from, o.text.c_str(), o.sure.c_str());
     }
 };
 int main(int argc, char** argv) {
@@ -81,7 +83,7 @@ int main(int argc, char** argv) {
     for (size_t b = 0; b < bank.size(); b++) bank[b].print(o, "mark " + std::to_string(300 + 20 * b));
     fclose(o);
     o = fopen((out + ".replay").c_str(), "w");
-    for (double squelch : {-1.0, 0.0, 0.4, 0.5, 0.55, 0.6, 0.65}) {
+    for (double squelch : {-1.0, 0.0, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65}) {
         rtty::Decoder r(s, 2125, 2295);
         r.automatic = squelch < 0;
         r.squelch = std::max(0.0, squelch);
@@ -99,7 +101,7 @@ int main(int argc, char** argv) {
             rep.feed(r, over, 0.05);
             all.add(at, r.take(), over, rep.report());
         }
-        all.print(o, squelch < 0 ? "auto" : "sq " + std::to_string((int)(squelch * 100)));
+        all.print(o, squelch < 0 ? "auto" : "sq " + std::to_string((int)(squelch * 100)), squelch < 0 || squelch == 0.45);
     }
     fclose(o);
 }
