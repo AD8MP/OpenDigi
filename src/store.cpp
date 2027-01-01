@@ -34,7 +34,7 @@ static void write_safely(const Str& path, const Str& text, int patience) {
     }
     wchar_t b[300] = L"";
     FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, why, 0, b, 300, nullptr);
-    throw std::runtime_error("This file cannot be written:\n" + path + "\n\nWindows says: " + u::trim(u::N(b)) + " (" + std::to_string(why) + ")\n\nAnother program may hold the file, such as a virus scanner or a backup. Or is OpenRTTY in a folder where you may not write, or is the disk full?");
+    throw std::runtime_error("This file cannot be written:\n" + path + "\n\nWindows says: " + u::trim(u::N(b)) + " (" + std::to_string(why) + ")\n\nAnother program may hold the file, such as a virus scanner or a backup. Or is OpenDigi in a folder where you may not write, or is the disk full?");
 }
 void Store::load() {
     Str t;
@@ -110,7 +110,7 @@ Str adif_record(const Row& q) {
     return o + "<EOR>\n";
 }
 Str adif(const std::vector<Row>& rows) {
-    Str o = "OpenRTTY " APP_VERSION "\n<ADIF_VER:5>3.1.4 <PROGRAMID:8>OpenRTTY <PROGRAMVERSION:" + std::to_string(Str(APP_VERSION).size()) + ">" APP_VERSION " <EOH>\n";
+    Str o = "OpenDigi " APP_VERSION "\n<ADIF_VER:5>3.1.4 <PROGRAMID:8>OpenDigi <PROGRAMVERSION:" + std::to_string(Str(APP_VERSION).size()) + ">" APP_VERSION " <EOH>\n";
     for (auto& q : rows) o += adif_record(q);
     return o;
 }

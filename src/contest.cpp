@@ -115,7 +115,7 @@ void contest_fill(const Contest& c, Row& q) {
 }
 Str cabrillo(const Contest& c, const std::vector<Row>& rows, const std::map<Str, Str>& s) {
     const Str call = u::upper(u::get(s, "station_callsign"));
-    Str o = "START-OF-LOG: 3.0\nCREATED-BY: OpenRTTY\nCONTEST: " + (c.id.empty() ? u::upper(u::get(s, "contest_id")) : c.id) + "\nCALLSIGN: " + call +
+    Str o = "START-OF-LOG: 3.0\nCREATED-BY: OpenDigi\nCONTEST: " + (c.id.empty() ? u::upper(u::get(s, "contest_id")) : c.id) + "\nCALLSIGN: " + call +
             "\nCATEGORY-OPERATOR: SINGLE-OP\nCATEGORY-TRANSMITTER: ONE\nCATEGORY-BAND: ALL\nCATEGORY-MODE: RTTY\nCATEGORY-POWER: " +
             (u::to_double(u::get(s, "tx_pwr")).value_or(100) > 100 ? "HIGH" : u::to_double(u::get(s, "tx_pwr")).value_or(100) <= 5 ? "QRP" : "LOW") +
             "\nCLAIMED-SCORE: 0\nNAME: " + u::get(s, "my_name") + "\nGRID-LOCATOR: " + u::get(s, "my_gridsquare") + "\nOPERATORS: " + call + "\n";

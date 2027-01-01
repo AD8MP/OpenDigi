@@ -31,7 +31,7 @@ HWND add_label(Window* w, Grid* g, int r, int c, const Str& t, int sticky = E_, 
 void hint(Window* w, Grid* g, int r, int c, const Str& t, int lines = 1, int span = 1) {
     HWND h = w->label(t, f_small);
     w->color(h, GREY);
-    SetPropW(h, L"OpenRttyHint", (HANDLE)1);                 // is never disabled: Windows would write it in white
+    SetPropW(h, L"OpenDigiHint", (HANDLE)1);                 // is never disabled: Windows would write it in white
     g->add(h, r, c, lines > 1 ? S(600) : text_w(t, f_small) + S(12), line_h(f_small) * lines + S(4), W_, span, 1, {S(2), S(1), 0, S(3)});
 }
 void fit_window(Window* w) {
@@ -250,7 +250,7 @@ private:
         v_["olb_dir"] = edit(u::get(s_, "olb_dir"));
         f->add(v_["olb_dir"], 0, 0, S(300), edit_h(), EW);
         f->add(button("Browse...", [this]() { const Str d = pick_folder(this, "The folder of OpenLogBook", text(v_["olb_dir"])); if (!d.empty()) { set_text(v_["olb_dir"], d); show_lookups(); } }), 0, 1, button_w("Browse..."), button_h(), W_);
-        hint(this, g, 3, 1, "Empty: found by itself, beside the folder of OpenRTTY or where its setup program put it. Its accounts, offline callbook, log and country list are read there, never changed.", 2);
+        hint(this, g, 3, 1, "Empty: found by itself, beside the folder of OpenDigi or where its setup program put it. Its accounts, offline callbook, log and country list are read there, never changed.", 2);
         tick(g, 5, "book_on", "Without OpenLogBook: download the callbook and the country list, and renew them each week");
         Grid* k = g->add_grid(6, 1, EW, 1, 1, {0, 0, 0, S(4)});
         k->hgap = S(8);
@@ -323,10 +323,10 @@ private:
         entry(net_, 1, "rig_port", "Port", 8, ES_NUMBER);
         choice(g, 3, "cat_poll_ms", "Read the radio every", {{"0.5 second", "500"}, {"1 second", "1000"}, {"2 seconds", "2000"}}, 14);
         entry(g, 4, "rig_power", "Power to send with (watts)", 6, ES_NUMBER);
-        hint(this, g, 5, 1, "When OpenRTTY connects it reads the radio's power and sets this one. When OpenRTTY closes, the radio gets its own power back. "
+        hint(this, g, 5, 1, "When OpenDigi connects it reads the radio's power and sets this one. When OpenDigi closes, the radio gets its own power back. "
                             "Empty: the power is left alone.", 2);
-        hint(this, g, 6, 0, "Only one program can have the radio's COM port. OpenLogBook leaves it to OpenRTTY while its Tools > External Logging is on.\n"
-                            "It then follows the frequency that OpenRTTY reads.", 3, 2);
+        hint(this, g, 6, 0, "Only one program can have the radio's COM port. OpenLogBook leaves it to OpenDigi while its Tools > External Logging is on.\n"
+                            "It then follows the frequency that OpenDigi reads.", 3, 2);
         refresh_ports();
         model_changed(false);
     }
@@ -356,17 +356,17 @@ private:
         entry(a, 1, "olb_addr", "Address", 18);
         entry(a, 2, "olb_port", "UDP port", 8, ES_NUMBER);
         hint(this, a, 3, 0, "In OpenLogBook turn on Tools > External Logging. Contacts then go to its log at once: OpenLogBook looks the station up and saves it. "
-                            "127.0.0.1 is this computer. The port is the one in its Settings > External. When another program, such as WSJT-X, logs there too, turn that off while OpenRTTY runs.", 3, 2);
+                            "127.0.0.1 is this computer. The port is the one in its Settings > External. When another program, such as WSJT-X, logs there too, turn that off while OpenDigi runs.", 3, 2);
         Grid* b = g->add_group(group(" Contests and earlier contacts "), 1, 0, EW, 2);
         b->col_weight(1, 1);
         b->vgap = S(4);
         tick(b, 0, "net_on", "Use OpenLogBook's shared log");
         entry(b, 1, "net_host", "Computer", 24);
         entry(b, 2, "net_code", "Code", 8, ES_NUMBER);
-        hint(this, b, 3, 0, "In OpenLogBook choose Network > Server and enter the four digits it shows here. Leave Computer empty to find it by itself. OpenRTTY then puts contest "
+        hint(this, b, 3, 0, "In OpenLogBook choose Network > Server and enter the four digits it shows here. Leave Computer empty to find it by itself. OpenDigi then puts contest "
                             "contacts in the log of the contest's own window in OpenLogBook (ARRL RTTY Roundup, NAQP RTTY, Weekly RTTY Test), knows its dupes, and shows your earlier contacts "
                             "with a station.", 4, 2);
-        hint(this, g, 2, 0, "While OpenLogBook is closed your contacts wait in OpenRTTY. They are given to it later.", 1, 2);
+        hint(this, g, 2, 0, "While OpenLogBook is closed your contacts wait in OpenDigi. They are given to it later.", 1, 2);
     }
     void refresh_ports() {
         auto ports = list_ports();
@@ -412,8 +412,8 @@ private:
             if (!d.empty()) set_text(v_["backup_dir"], d);
         }), 0, 1, button_w("Browse..."), button_h(), W_);
         hint(this, g, 1, 1, "Best on another drive, a USB stick or a folder that is copied to the cloud (OneDrive, Dropbox). Empty: no backups by themselves.");
-        tick(g, 2, "backup_startup", "Back up when OpenRTTY starts");
-        tick(g, 3, "backup_shutdown", "Back up when OpenRTTY closes");
+        tick(g, 2, "backup_startup", "Back up when OpenDigi starts");
+        tick(g, 3, "backup_shutdown", "Back up when OpenDigi closes");
         tick(g, 4, "backup_adif", "Also save the log as an ADIF file with each backup");
         add_label(this, g, 5, 0, "Keep the newest");
         Grid* k = g->add_grid(5, 1, W_);
@@ -650,7 +650,7 @@ public:
         root.margin = S(12);
         root.col_weight(0, 1);
         root.vgap = S(4);
-        const Str about = u::basename(file) + "\nMade " + b.made + " by OpenRTTY " + b.version + (u::get(b.settings, "station_callsign").empty() ? "" : " for " + u::get(b.settings, "station_callsign"));
+        const Str about = u::basename(file) + "\nMade " + b.made + " by OpenDigi " + b.version + (u::get(b.settings, "station_callsign").empty() ? "" : " for " + u::get(b.settings, "station_callsign"));
         root.add(label(about), 0, 0, S(520), line_h() * 2 + S(6), EW);
         const Str c = u::fmt("The log: %d contacts, in place of the %d there are now", (int)b.contacts.size(), (int)app->store.contacts.size()), s = "The settings, with the messages on F1 to F12 and the presets";
         rows_ = check(c, true);

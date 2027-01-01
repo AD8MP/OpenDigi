@@ -53,7 +53,7 @@ public:
     virtual void write(const Str& data) = 0;
     virtual void flush_input() {}
     virtual void close() {}
-    virtual bool line(bool rts, bool on) { (void)rts; (void)on; return false; }   // OpenRTTY: the RTS or DTR line, for PTT and FSK. false: there is none
+    virtual bool line(bool rts, bool on) { (void)rts; (void)on; return false; }   // OpenDigi: the RTS or DTR line, for PTT and FSK. false: there is none
 };
 std::unique_ptr<Port> open_serial(const Str& port, int baud, int stopbits, bool dtr, bool rts);
 
@@ -66,7 +66,7 @@ public:
     void set_freq(double mhz) override;
     void set_mode(const Str& display_mode, double mhz) override;
     void close() override;
-    bool line(bool rts, bool on) { std::lock_guard<std::mutex> g(lock_); return port_ && port_->line(rts, on); }   // OpenRTTY
+    bool line(bool rts, bool on) { std::lock_guard<std::mutex> g(lock_); return port_ && port_->line(rts, on); }   // OpenDigi
     Str kind() const override { return protocol; }
     Str raw(const Str& cmd, bool answer = true) override;
     Str protocol;

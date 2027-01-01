@@ -24,12 +24,12 @@ public:
             wc.lpfnWndProc = proc;
             wc.style = CS_DBLCLKS;
             wc.hInstance = ui::hinst;
-            wc.lpszClassName = L"OpenRttyPaintBox";
+            wc.lpszClassName = L"OpenDigiPaintBox";
             wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
             RegisterClassW(&wc);
             reg = true;
         }
-        hwnd = CreateWindowExW(0, L"OpenRttyPaintBox", L"", WS_CHILD | WS_VISIBLE | extra_style, 0, 0, 10, 10, parent->hwnd, nullptr, ui::hinst, nullptr);
+        hwnd = CreateWindowExW(0, L"OpenDigiPaintBox", L"", WS_CHILD | WS_VISIBLE | extra_style, 0, 0, 10, 10, parent->hwnd, nullptr, ui::hinst, nullptr);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)this);
         return hwnd;
     }

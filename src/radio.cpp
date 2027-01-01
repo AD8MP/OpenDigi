@@ -102,7 +102,7 @@ void Radio::set_power(Rig& r, const RigCommands& c) {
     const RigItem* i = power_item(c);
     try {
         const auto now = i ? c.read(r, *i) : std::nullopt;
-        if (!now) { if (power_want_) say("OpenRTTY cannot set the power of this radio. Set it at the radio.", true, 0); return; }
+        if (!now) { if (power_want_) say("OpenDigi cannot set the power of this radio. Set it at the radio.", true, 0); return; }
         const double unit = full(c, *i);
         const Was was = was_of(power_was_, c);
         // left over from the last time, and nobody has changed it since: the radio's own power is the one from before that
@@ -115,7 +115,7 @@ void Radio::set_power(Rig& r, const RigCommands& c) {
         if (n != now->n) write_power(r, c, *i, n);
         if (!power_want_) save();
         const int w = (int)std::lround(n / unit), o = (int)std::lround(own / unit);
-        if (power_want_) say(u::fmt("The radio is set to %d W. It goes back to %d W when OpenRTTY closes.", w, o), false, w);
+        if (power_want_) say(u::fmt("The radio is set to %d W. It goes back to %d W when OpenDigi closes.", w, o), false, w);
         else if (left) say(u::fmt("The radio is back at its own power, %d W.", o), false, o);
     } catch (std::exception& e) { say(Str("The power of the radio could not be set: ") + e.what() + ".", true, 0); }
 }
@@ -241,7 +241,7 @@ void Radio::sound_from_usb(std::function<void(const Str&, bool)> done) {
         const Str name = c->sound_item(true);
         const RigItem* it = nullptr;
         for (auto& i : c->items) if (!name.empty() && i.name == name) it = &i;
-        if (!it) { done("OpenRTTY does not know that menu item of this radio. Set it at the radio: data sound (DATA MOD) from USB.", true); return; }
+        if (!it) { done("OpenDigi does not know that menu item of this radio. Set it at the radio: data sound (DATA MOD) from USB.", true); return; }
         try {
             const auto was = c->read(r, *it);
             for (auto& [n, t] : it->choices) if (t == "USB") {

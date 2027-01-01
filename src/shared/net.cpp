@@ -7,7 +7,7 @@
 #include <thread>
 #include <winhttp.h>
 
-Str user_agent() { return "OpenRTTY/1.0"; }
+Str user_agent() { return "OpenDigi/1.0"; }
 
 namespace {
 struct HInet {

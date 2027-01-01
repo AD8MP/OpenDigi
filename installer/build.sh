@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the installer, OpenRTTY-Setup-x.y.z.zip in the folder above, from the openrtty.exe built before it (run ../build.sh first).
+# Build the installer, OpenDigi-Setup-x.y.z.zip in the folder above, from the opendigi.exe built before it (run ../build.sh first).
 set -e
 cd "$(dirname "$0")"
 T=x86_64-w64-mingw32; CXX=$T-g++-posix; command -v $CXX >/dev/null || CXX=$T-g++
@@ -14,7 +14,7 @@ L="-lversion -lcomctl32 -lole32 -luuid -lshell32 -lgdi32 -luser32 -ladvapi32"
 $T-windres -DUNINSTALL setup.rc -O coff -o build/uninstall_res.o
 $CXX $F -DUNINSTALL -o build/uninstall.exe setup.cpp build/uninstall_res.o $L
 $T-windres setup.rc -O coff -o build/setup_res.o
-$CXX $F -o "build/OpenRTTY-Setup-$VER.exe" setup.cpp build/setup_res.o $L
-rm -f "../OpenRTTY-Setup-$VER.zip"
-(cd build && zip -q -9 "../../OpenRTTY-Setup-$VER.zip" "OpenRTTY-Setup-$VER.exe" README.txt)
-echo "Built OpenRTTY-Setup-$VER.zip"
+$CXX $F -o "build/OpenDigi-Setup-$VER.exe" setup.cpp build/setup_res.o $L
+rm -f "../OpenDigi-Setup-$VER.zip"
+(cd build && zip -q -9 "../../OpenDigi-Setup-$VER.zip" "OpenDigi-Setup-$VER.exe" README.txt)
+echo "Built OpenDigi-Setup-$VER.zip"

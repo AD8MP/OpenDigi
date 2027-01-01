@@ -1,4 +1,4 @@
-// The contests OpenRTTY knows: what is sent, what is copied, and which log of OpenLogBook the contacts belong in.
+// The contests OpenDigi knows: what is sent, what is copied, and which log of OpenLogBook the contacts belong in.
 #pragma once
 #include "shared/util.h"
 

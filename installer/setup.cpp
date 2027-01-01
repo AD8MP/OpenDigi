@@ -1,4 +1,4 @@
-// OpenRTTY installer and uninstaller, one source: with -DUNINSTALL it is uninstall.exe, else OpenRTTY-Setup-x.y.z.exe with the
+// OpenDigi installer and uninstaller, one source: with -DUNINSTALL it is uninstall.exe, else OpenDigi-Setup-x.y.z.exe with the
 // program files inside (resources FILE0, FILE1 ...). Installs for the current user only, so no administrator rights are needed.
 // It never touches the data folder or anything else it did not bring. From OpenLogBook's installer.
 // Switches: /quiet (no windows), /dir=<folder>, /noshortcuts. Exit code 0 = done, 1 = not done.
@@ -11,11 +11,15 @@
 #include "build/version.h"
 
 using W = std::wstring;
-static const wchar_t* const PROGRAM_FILES[] = {L"openrtty.exe", L"README.txt", L"LICENSE.txt", L"THIRD-PARTY-NOTICES.txt", L"uninstall.exe"};   // FILE0 to FILE4 in setup.rc
+static const wchar_t* const PROGRAM_FILES[] = {L"opendigi.exe", L"README.txt", L"LICENSE.txt", L"THIRD-PARTY-NOTICES.txt", L"uninstall.exe"};   // FILE0 to FILE4 in setup.rc
 namespace {
-const wchar_t* const APP = L"OpenRTTY";
-const wchar_t* const KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenRTTY";
-const wchar_t* const EXE = L"openrtty.exe";
+const wchar_t* const APP = L"OpenDigi";
+const wchar_t* const KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenDigi";
+const wchar_t* const EXE = L"opendigi.exe";
+// The program was called OpenRTTY before. Setup puts OpenDigi in its folder, beside the same data, and takes the old program away
+const wchar_t* const OLD_APP = L"OpenRTTY";
+const wchar_t* const OLD_KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenRTTY";
+const wchar_t* const OLD_EXE = L"openrtty.exe";
 bool quiet_ = false;
 HWND main_ = nullptr;
 
@@ -37,9 +41,9 @@ W error_text(DWORD e) {
 }
 int say(const W& s, UINT flags) { return quiet_ ? IDNO : MessageBoxW(main_, s.c_str(), APP, flags); }
 
-W reg_text(const wchar_t* name) {
+W reg_text(const wchar_t* name, const wchar_t* key = KEY) {
     wchar_t b[2048]; DWORD n = sizeof b;
-    return RegGetValueW(HKEY_CURRENT_USER, KEY, name, RRF_RT_REG_SZ, nullptr, b, &n) == ERROR_SUCCESS ? W(b) : W();
+    return RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ, nullptr, b, &n) == ERROR_SUCCESS ? W(b) : W();
 }
 bool locked(const W& p) {   // in use by a running program; a virus scanner holds a new file too, but only for a moment
     for (int i = 0; i < 20 && exists(p); i++) {
@@ -72,7 +76,7 @@ bool make_link(const W& folder, const W& dir) {
     if (exists(lnk) && !same(link_target(lnk), exe)) lnk = join(folder, W(APP) + L" (2).lnk");
     IShellLinkW* l = nullptr; IPersistFile* f = nullptr; bool ok = false;
     if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&l))) return false;
-    l->SetPath(exe.c_str()); l->SetWorkingDirectory(dir.c_str()); l->SetDescription(L"Radioteletype for amateur radio");
+    l->SetPath(exe.c_str()); l->SetWorkingDirectory(dir.c_str()); l->SetDescription(L"RTTY and PSK31 for amateur radio");
     if (SUCCEEDED(l->QueryInterface(IID_IPersistFile, (void**)&f))) { ok = SUCCEEDED(f->Save(lnk.c_str(), TRUE)); f->Release(); }
     l->Release();
     return ok;
@@ -113,7 +117,7 @@ W file_version(const W& p) {
 }
 int number(const W& v) { int a = 0, b = 0, c = 0; swscanf(v.c_str(), L"%d.%d.%d", &a, &b, &c); return a * 1000000 + b * 1000 + c; }
 bool inside(const W& dir, const W& root) { return !root.empty() && dir.size() >= root.size() && same(dir.substr(0, root.size()), root) && (dir.size() == root.size() || dir[root.size()] == L'\\'); }
-bool is_ours(const W& dir) { return exists(join(dir, EXE)) || exists(join(dir, L"data\\settings.json")); }
+bool is_ours(const W& dir) { return exists(join(dir, EXE)) || exists(join(dir, OLD_EXE)) || exists(join(dir, L"data\\settings.json")); }
 bool empty_dir(const W& dir) {
     WIN32_FIND_DATAW f; HANDLE h = FindFirstFileW(join(dir, L"*").c_str(), &f);
     if (h == INVALID_HANDLE_VALUE) return true;
@@ -125,8 +129,10 @@ bool empty_dir(const W& dir) {
 W first_folder() {   // the copy installed before, a copy beside this file, or a new folder of the user's own
     W d = reg_text(L"InstallLocation");
     if (!d.empty() && exists(join(d, EXE))) return d;
+    d = reg_text(L"InstallLocation", OLD_KEY);
+    if (!d.empty() && exists(join(d, OLD_EXE))) return d;
     d = parent(own_path());
-    if (exists(join(d, EXE))) return d;
+    if (exists(join(d, EXE)) || exists(join(d, OLD_EXE))) return d;
     return join(known(FOLDERID_Profile), APP);
 }
 
@@ -163,18 +169,26 @@ void register_app(const W& dir) {
     const W un = L"\"" + join(dir, L"uninstall.exe") + L"\"";
     text(L"DisplayName", APP); text(L"DisplayVersion", VER_WIDE); text(L"Publisher", L"AD8MP"); text(L"InstallLocation", dir);
     text(L"DisplayIcon", join(dir, EXE)); text(L"UninstallString", un); text(L"QuietUninstallString", un + L" /quiet");
-    text(L"URLInfoAbout", L"https://github.com/AD8MP/OpenRTTY");
+    text(L"URLInfoAbout", L"https://github.com/AD8MP/OpenDigi");
     DWORD size = 0; for (auto& f : files_) size += f.size;
     num(L"EstimatedSize", size / 1024); num(L"NoModify", 1); num(L"NoRepair", 1);
     RegCloseKey(k);
+}
+void drop_old(const W& dir) {
+    for (auto& place : {known(FOLDERID_Programs), known(FOLDERID_Desktop)}) for (auto n : {L".lnk", L" (2).lnk"}) {
+        const W p = join(place, W(OLD_APP) + n);
+        if (exists(p) && same(link_target(p), join(dir, OLD_EXE))) DeleteFileW(p.c_str());
+    }
+    DeleteFileW(join(dir, OLD_EXE).c_str());
+    if (same(reg_text(L"InstallLocation", OLD_KEY), dir)) RegDeleteKeyW(HKEY_CURRENT_USER, OLD_KEY);
 }
 // Checks the folder, asks what must be asked, installs. "" when done, "-" when the user went back, else what went wrong
 W install(W& dir, bool start_menu, bool desktop) {
     while (dir.size() > 3 && (dir.back() == L'\\' || dir.back() == L' ')) dir.pop_back();
     for (auto& c : dir) if (c == L'/') c = L'\\';
-    if (dir.size() < 4 || !(dir[1] == L':' || dir.substr(0, 2) == L"\\\\")) return L"Give a full folder name, such as C:\\OpenRTTY.";
+    if (dir.size() < 4 || !(dir[1] == L':' || dir.substr(0, 2) == L"\\\\")) return L"Give a full folder name, such as C:\\OpenDigi.";
     if (inside(dir, known(FOLDERID_ProgramFilesX64)) || inside(dir, known(FOLDERID_ProgramFilesX86)) || inside(dir, known(FOLDERID_Windows)))
-        return L"OpenRTTY keeps your contacts beside the program, and Windows does not let programs write in this folder.\n\nChoose a folder of your own.";
+        return L"OpenDigi keeps your contacts beside the program, and Windows does not let programs write in this folder.\n\nChoose a folder of your own.";
     if (!is_ours(dir) && !empty_dir(dir)) {
         const W sub = join(dir, APP);
         if (say(L"This folder has other files in it:\n" + dir + L"\n\nInstall in a new folder there instead?\n" + sub, MB_YESNO | MB_ICONQUESTION) != IDYES)
@@ -182,14 +196,15 @@ W install(W& dir, bool start_menu, bool desktop) {
         dir = sub;
         if (!is_ours(dir) && !empty_dir(dir)) return L"That folder has other files in it too. Choose another one.";
     }
-    const W had = file_version(join(dir, EXE));
+    const W old = exists(join(dir, EXE)) ? W(EXE) : W(OLD_EXE), had = file_version(join(dir, old));
     if (number(had) > number(VER_WIDE) && say(L"This folder has a newer version, " + had + L".\n\nReplace it with " VER_WIDE L"?", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
         return quiet_ ? L"A newer version is installed." : L"-";
-    while (locked(join(dir, EXE)))
-        if (quiet_ || say(L"OpenRTTY is running. Close it, then choose Retry.", MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return quiet_ ? L"OpenRTTY is running." : L"-";
+    while (locked(join(dir, EXE)) || locked(join(dir, OLD_EXE)))
+        if (quiet_ || say(L"OpenDigi or OpenRTTY is running. Close it, then choose Retry.", MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return quiet_ ? L"OpenDigi is running." : L"-";
     const W e = put_files(dir);
     if (!e.empty()) return e;
     register_app(dir);
+    drop_old(dir);
     if (start_menu) make_link(known(FOLDERID_Programs), dir);
     if (desktop) make_link(known(FOLDERID_Desktop), dir);
     return L"";
@@ -206,15 +221,16 @@ HWND add(const wchar_t* cls, const W& t, DWORD style, int x, int y, int w, int h
 }
 W text_of(HWND h) { wchar_t b[2048]; return W(b, GetWindowTextW(h, b, 2048)); }
 void show_kind() {   // new, update or the same again
-    const W d = text_of(edit_), v = file_version(join(d, EXE));
-    SetWindowTextW(info_, (!v.empty() ? (v == VER_WIDE ? L"This folder has version " + v + L" already. It will be put in again." : L"This folder has version " + v + L". It will be updated.") + L" Your contacts and settings stay as they are."
+    const W d = text_of(edit_), v = file_version(join(d, exists(join(d, EXE)) ? EXE : OLD_EXE));
+    const bool renamed = !exists(join(d, EXE)) && !v.empty();
+    SetWindowTextW(info_, (renamed ? L"OpenRTTY " + v + L" is in this folder. It is now called OpenDigi, and will be replaced." : !v.empty() ? (v == VER_WIDE ? L"This folder has version " + v + L" already. It will be put in again." : L"This folder has version " + v + L". It will be updated.") + L" Your contacts and settings stay as they are."
                           : is_ours(d) ? W(L"Your contacts from an earlier installation are in this folder and will be used.") : W(L"Your contacts will be kept in this folder, beside the program.")).c_str());
     SetWindowTextW(go_, v.empty() || v == VER_WIDE ? L"Install" : L"Update");
 }
 void browse() {
     IFileDialog* d = nullptr;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_IFileDialog, (void**)&d))) return;
-    d->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM); d->SetTitle(L"Folder for OpenRTTY");
+    d->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM); d->SetTitle(L"Folder for OpenDigi");
     IShellItem* i = nullptr; PWSTR p = nullptr;
     if (SUCCEEDED(d->Show(main_)) && SUCCEEDED(d->GetResult(&i))) {
         if (SUCCEEDED(i->GetDisplayName(SIGDN_FILESYSPATH, &p))) { W t = p; if (!is_ours(t) && !empty_dir(t)) t = join(t, APP); SetWindowTextW(edit_, t.c_str()); }
@@ -234,12 +250,12 @@ void go() {
     if (e == L"-") return;
     if (!e.empty()) { say(e, MB_ICONWARNING); SetFocus(edit_); return; }
     done_ = true;
-    SetWindowTextW(head_, L"OpenRTTY " VER_WIDE L" is installed");
+    SetWindowTextW(head_, L"OpenDigi " VER_WIDE L" is installed");
     SetWindowTextW(info_, L"First time? In Settings, enter your callsign and choose your radio, its COM port and its sound input and output.");
     SetWindowTextW(label_, L"Installed in:"); SetWindowTextW(edit_, dir_.c_str()); SendMessageW(edit_, EM_SETREADONLY, TRUE, 0);
     SetWindowTextW(note_, L"To remove it: Windows Settings > Apps > Installed apps. Your contacts are kept.");
     for (HWND h : {browse_, menu_, desk_}) ShowWindow(h, SW_HIDE);
-    SetWindowTextW(go_, L"Start OpenRTTY"); SetWindowTextW(close_, L"Close"); SetFocus(go_);
+    SetWindowTextW(go_, L"Start OpenDigi"); SetWindowTextW(close_, L"Close"); SetFocus(go_);
 }
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
@@ -260,14 +276,14 @@ int window(HINSTANCE inst) {
     NONCLIENTMETRICSW nm = {}; nm.cbSize = sizeof nm; SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof nm, &nm, 0);
     font_ = CreateFontIndirectW(&nm.lfMessageFont); LOGFONTW b = nm.lfMessageFont; b.lfHeight = b.lfHeight * 3 / 2; b.lfWeight = FW_SEMIBOLD; bold_ = CreateFontIndirectW(&b);
     WNDCLASSEXW c = {}; c.cbSize = sizeof c; c.lpfnWndProc = proc; c.hInstance = inst; c.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1)); c.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    c.hbrBackground = GetSysColorBrush(COLOR_WINDOW); c.lpszClassName = L"OpenRTTYSetup"; RegisterClassExW(&c);
+    c.hbrBackground = GetSysColorBrush(COLOR_WINDOW); c.lpszClassName = L"OpenDigiSetup"; RegisterClassExW(&c);
     RECT r = {0, 0, S(560), S(286)}, a; const DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRect(&r, st, FALSE); SystemParametersInfoW(SPI_GETWORKAREA, 0, &a, 0);
     const int w = r.right - r.left, h = r.bottom - r.top;
-    main_ = CreateWindowExW(0, c.lpszClassName, L"OpenRTTY Setup", st, (a.left + a.right - w) / 2, (a.top + a.bottom - h) / 2, w, h, nullptr, nullptr, inst, nullptr);
+    main_ = CreateWindowExW(0, c.lpszClassName, L"OpenDigi Setup", st, (a.left + a.right - w) / 2, (a.top + a.bottom - h) / 2, w, h, nullptr, nullptr, inst, nullptr);
     HWND ico = add(L"STATIC", L"", SS_ICON | SS_REALSIZECONTROL, 20, 18, 48, 48);
     SendMessageW(ico, STM_SETICON, (WPARAM)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, S(48), S(48), 0), 0);
-    head_ = add(L"STATIC", L"Install OpenRTTY " VER_WIDE, SS_NOPREFIX, 84, 16, 456, 28); SendMessageW(head_, WM_SETFONT, (WPARAM)bold_, 0);
+    head_ = add(L"STATIC", L"Install OpenDigi " VER_WIDE, SS_NOPREFIX, 84, 16, 456, 28); SendMessageW(head_, WM_SETFONT, (WPARAM)bold_, 0);
     info_ = add(L"STATIC", L"", SS_NOPREFIX, 84, 48, 456, 40);
     label_ = add(L"STATIC", L"&Folder:", 0, 20, 98, 520, 18);
     edit_ = add(L"EDIT", first_folder(), WS_TABSTOP | ES_AUTOHSCROLL, 20, 118, 424, 25, ID_DIR, WS_EX_CLIENTEDGE);
@@ -293,7 +309,7 @@ void drop_link(const W& folder, const W& dir) {
 int uninstall(const W& dir) {   // runs from the temporary folder, so that uninstall.exe itself can go too
     if (dir.empty() || !(exists(join(dir, L"uninstall.exe")) || exists(join(dir, EXE)))) return 1;
     while (locked(join(dir, EXE)))
-        if (quiet_ || say(L"OpenRTTY is running. Close it, then choose Retry.", MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return 1;
+        if (quiet_ || say(L"OpenDigi is running. Close it, then choose Retry.", MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return 1;
     bool ok = true;
     for (auto n : PROGRAM_FILES) {
         const W p = join(dir, n);
@@ -304,7 +320,7 @@ int uninstall(const W& dir) {   // runs from the temporary folder, so that unins
     if (same(reg_text(L"InstallLocation"), dir)) RegDeleteKeyW(HKEY_CURRENT_USER, KEY);
     SetCurrentDirectoryW(known(FOLDERID_Windows).c_str());
     const bool gone = RemoveDirectoryW(dir.c_str());   // only when nothing is left in it
-    say(!ok ? L"Some program files could not be removed from\n" + dir : gone ? W(L"OpenRTTY was removed.") : L"OpenRTTY was removed.\n\nYour contacts, settings and other files are still in\n" + dir, MB_ICONINFORMATION);
+    say(!ok ? L"Some program files could not be removed from\n" + dir : gone ? W(L"OpenDigi was removed.") : L"OpenDigi was removed.\n\nYour contacts, settings and other files are still in\n" + dir, MB_ICONINFORMATION);
     return ok ? 0 : 1;
 }
 #endif
@@ -324,9 +340,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     (void)inst; (void)shortcuts;
     if (!from.empty()) return uninstall(from);
     dir = parent(own_path());
-    if (!quiet_ && say(L"Remove OpenRTTY from this computer?\n\n" + dir + L"\n\nOnly the program is removed. Your contacts, settings and downloaded lists stay in the folder.", MB_YESNO | MB_ICONQUESTION) != IDYES) return 1;
+    if (!quiet_ && say(L"Remove OpenDigi from this computer?\n\n" + dir + L"\n\nOnly the program is removed. Your contacts, settings and downloaded lists stay in the folder.", MB_YESNO | MB_ICONQUESTION) != IDYES) return 1;
     wchar_t t[MAX_PATH + 1]; GetTempPathW(MAX_PATH, t);
-    const W copy = join(t, L"OpenRTTY-uninstall-" + std::to_wstring(GetCurrentProcessId()) + L".exe");
+    const W copy = join(t, L"OpenDigi-uninstall-" + std::to_wstring(GetCurrentProcessId()) + L".exe");
     if (!CopyFileW(own_path().c_str(), copy.c_str(), FALSE)) { say(L"The uninstaller could not start.\n\n" + error_text(GetLastError()), MB_ICONWARNING); return 1; }
     W cmd = L"\"" + copy + L"\" " + (quiet_ ? L"/quiet " : L"") + L"\"/from=" + dir + L"\"";
     STARTUPINFOW si = {}; si.cb = sizeof si; PROCESS_INFORMATION pi;

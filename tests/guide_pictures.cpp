@@ -1,7 +1,7 @@
-// Takes the pictures of the User's Guide on Windows: starts openrtty.exe with made-up contacts, made-up signals and a made-up radio, and
-// captures its windows. It touches neither a real radio, nor a sound device, nor the data of an installed OpenRTTY.
+// Takes the pictures of the User's Guide on Windows: starts opendigi.exe with made-up contacts, made-up signals and a made-up radio, and
+// captures its windows. It touches neither a real radio, nor a sound device, nor the data of an installed OpenDigi.
 //   g++ -std=c++17 -O2 -static -D_WIN32_WINNT=0x0A00 -Isrc tests/guide_pictures.cpp src/psk.cpp src/modem.cpp -o guide_pictures.exe -lgdiplus -ldwmapi -lws2_32 -lgdi32 -luser32
-//   guide_pictures <openrtty.exe> <a new, empty folder to work in> <folder for the pictures> [seconds without keyboard and mouse to wait for first]
+//   guide_pictures <opendigi.exe> <a new, empty folder to work in> <folder for the pictures> [seconds without keyboard and mouse to wait for first]
 #include <winsock2.h>
 #include <windows.h>
 #include <commctrl.h>
@@ -67,7 +67,7 @@ static void wav(const Str& path, const std::vector<std::pair<double, Sound>>& pa
     write(path, o + Str((const char*)x.data(), size));
 }
 
-// ---------------------------------------------------------------- the radio: as much of flrig as OpenRTTY asks for
+// ---------------------------------------------------------------- the radio: as much of flrig as OpenDigi asks for
 static std::mutex radio_mx;
 static double hz = 14085000;
 static Str mode = "LSB-D";
@@ -210,7 +210,7 @@ static HWND start(std::map<Str, Str> more) {
     std::map<Str, Str> s = {{"station_callsign", "N0CALL"}, {"my_name", "Pat"}, {"my_qth", "Dayton"}, {"my_state", "OH"}, {"my_zone", "4"}, {"my_gridsquare", "EM79"}, {"my_rig", "IC-7300"}, {"my_antenna", "Dipole"},
         {"rig_type", "flrig"}, {"rig_host", "127.0.0.1"}, {"rig_port", "12399"}, {"cat_model", "Icom IC-7300MKII"}, {"cat_port", "COM5"}, {"cat_baud", "115200"}, {"cat_civ", "B6"}, {"rig_power", ""}, {"tx_pwr", "50"},
         {"sound_in", "test-radio-in"}, {"sound_out", "test-radio"}, {"level", "50"}, {"psk_level", "22"}, {"in_gain", "55"}, {"in_win", "100"}, {"squelch", "50"}, {"spk_vol", "40"}, {"spk_sq", "1"},
-        {"preset", "1"}, {"preset1", "50,55,50"}, {"auto_mode", "1"}, {"lookup_on", "0"}, {"book_on", "0"}, {"olb_on", "0"}, {"net_on", "0"}, {"backup_dir", "E:\\\\Backup\\\\OpenRTTY"}, {"backup_startup", "0"}, {"backup_shutdown", "0"},
+        {"preset", "1"}, {"preset1", "50,55,50"}, {"auto_mode", "1"}, {"lookup_on", "0"}, {"book_on", "0"}, {"olb_on", "0"}, {"net_on", "0"}, {"backup_dir", "E:\\\\Backup\\\\OpenDigi"}, {"backup_startup", "0"}, {"backup_shutdown", "0"},
         {"maximized", "0"}, {"middle", "2210"}, {"op_mode", "RTTY"}, {"time_zone", "UTC"}};
     for (auto& [k, v] : more) s[k] = v;
     Str j = "{";
@@ -220,13 +220,13 @@ static HWND start(std::map<Str, Str> more) {
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
     Str cmd = "\"" + exe + "\"";
-    if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, work.c_str(), &si, &pi)) { printf("openrtty.exe could not be started\n"); exit(1); }
+    if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, work.c_str(), &si, &pi)) { printf("opendigi.exe could not be started\n"); exit(1); }
     CloseHandle(pi.hThread);
     process = pi.hProcess;
     pid = pi.dwProcessId;
-    HWND h = window("OpenRttyWnd", "OpenRTTY");
+    HWND h = window("OpenDigiWnd", "OpenDigi");
     if (!h) { TerminateProcess(process, 1); exit(1); }
-    if (HWND splash = window("OpenRTTYSplash", "", 1)) PostMessageW(splash, WM_LBUTTONDOWN, 0, 0);
+    if (HWND splash = window("OpenDigiSplash", "", 1)) PostMessageW(splash, WM_LBUTTONDOWN, 0, 0);
     SetWindowPos(h, nullptr, S(10), S(10), S(1246), S(790), SWP_NOZORDER | SWP_NOACTIVATE);
     away(h);
     return h;
@@ -238,7 +238,7 @@ static void stop(HWND h) {
 }
 static Pic dialog(HWND h, int id, const Str& title, std::function<void(HWND)> before = nullptr) {
     PostMessageW(h, WM_COMMAND, id, 0);
-    HWND d = window("OpenRttyWnd", title, 10);
+    HWND d = window("OpenDigiWnd", title, 10);
     if (!d) return nullptr;
     Sleep(700);
     away(d);
@@ -291,7 +291,7 @@ static void alc() {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 4) { puts("guide_pictures <openrtty.exe> <empty folder> <folder for the pictures> [idle seconds]"); return 1; }
+    if (argc < 4) { puts("guide_pictures <opendigi.exe> <empty folder> <folder for the pictures> [idle seconds]"); return 1; }
     exe = argv[1]; work = argv[2]; out = argv[3];
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
     GdiplusStartupInput gi;
@@ -302,15 +302,15 @@ int main(int argc, char** argv) {
     for (auto d : {"", "\\data", "\\data\\recordings", "\\sound"}) CreateDirectoryA((work + d).c_str(), nullptr);
     if (GetFileAttributesA((work + "\\data\\settings.json").c_str()) != INVALID_FILE_ATTRIBUTES) { puts("the folder to work in is not empty"); return 1; }
     CreateDirectoryA(out.c_str(), nullptr);
-    SetEnvironmentVariableA("OPENRTTY_DATA", (work + "\\data").c_str());
-    SetEnvironmentVariableA("OPENRTTY_SOUND_TEST", (work + "\\sound").c_str());
+    SetEnvironmentVariableA("OPENDIGI_DATA", (work + "\\data").c_str());
+    SetEnvironmentVariableA("OPENDIGI_SOUND_TEST", (work + "\\sound").c_str());
 
     const Str qso = "\nRYRYRY CQ CQ CQ DE W1XYZ W1XYZ W1XYZ PSE K\nW1XYZ DE K2ABC K2ABC K2ABC KN\nK2ABC DE W1XYZ TNX FOR THE CALL. UR RST 599 599. NAME IS TOM TOM. QTH BOSTON MA. HW? K2ABC DE W1XYZ KN\n";
     const Sound main_rtty = rtty45(2125, qso);
     const auto band = std::vector<std::pair<double, Sound>>{{4200, main_rtty}, {1100, rtty45(1095, "CQ TEST DE N9XYZ N9XYZ CQ CQ TEST DE N9XYZ ")}};
     const auto psks = std::vector<std::pair<double, Sound>>{{3600, psk31(1500, "CQ CQ CQ de W1XYZ W1XYZ W1XYZ pse k\nW1XYZ de K2ABC K2ABC kn\nK2ABC de W1XYZ  Hello Ann, thanks for the call. Your RSQ is 599 599. Name is Tom Tom. QTH Boston, MA. How copy? K2ABC de W1XYZ kn\n")},
         {1500, psk31(810, "cq cq de n9xyz n9xyz pse k ")}, {900, psk31(1130, "the weather here is cloudy and cold ")}, {1700, psk31(1245, "tnx fer the nice qso, 73 and good dx ")}, {1100, psk31(2010, "antenna is a dipole at 10 m ")}, {1900, psk31(2430, "cq dx cq dx de ve3tst ve3tst ")}};
-    wav(work + "\\data\\recordings\\OpenRTTY_20261231_162127Z_14.085MHz.wav", band, 40);
+    wav(work + "\\data\\recordings\\OpenDigi_20261231_162127Z_14.085MHz.wav", band, 40);
     Str log;
     const char* rows[][8] = {{"1", "20m", "W1XYZ", "Tom", "14.082875", "RTTY", "180210", "MA"}, {"2", "20m", "K2ABC", "Ann", "14.071500", "PSK31", "181510", "NY"}, {"3", "20m", "VE3TST", "Marc", "14.071820", "PSK31", "183110", "ON"},
                              {"4", "20m", "N5TST", "Bill", "14.083210", "RTTY", "184410", "TX"}, {"5", "15m", "DL0XYZ", "Jens", "21.071340", "PSK31", "190210", ""}};
@@ -346,7 +346,7 @@ int main(int argc, char** argv) {
     Sleep(31000);
     Pic p = take(h);
     save(*p, "main");
-    auto boxes = children(h, "OpenRttyPaintBox");
+    auto boxes = children(h, "OpenDigiPaintBox");
     auto width = [&](HWND b) { return in(h, b).right - in(h, b).left; };
     std::sort(boxes.begin(), boxes.end(), [&](HWND x, HWND y) { return width(x) > width(y); });
     const RECT fall = in(h, boxes.at(0));

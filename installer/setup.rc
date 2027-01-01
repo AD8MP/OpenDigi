@@ -1,9 +1,9 @@
 #include <winuser.h>
 #include "build/version.h"
-1 ICON "../res/openrtty.ico"
+1 ICON "../res/opendigi.ico"
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "setup.manifest"
 #ifndef UNINSTALL
-FILE0 RCDATA "../openrtty.exe"
+FILE0 RCDATA "../opendigi.exe"
 FILE1 RCDATA "build/README.txt"
 FILE2 RCDATA "build/LICENSE.txt"
 FILE3 RCDATA "build/THIRD-PARTY-NOTICES.txt"
@@ -22,12 +22,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "AD8MP"
 #ifdef UNINSTALL
-      VALUE "FileDescription", "OpenRTTY uninstaller"
+      VALUE "FileDescription", "OpenDigi uninstaller"
 #else
-      VALUE "FileDescription", "OpenRTTY installer"
+      VALUE "FileDescription", "OpenDigi installer"
 #endif
       VALUE "FileVersion", VER_TEXT
-      VALUE "ProductName", "OpenRTTY"
+      VALUE "ProductName", "OpenDigi"
       VALUE "ProductVersion", VER_TEXT
     END
   END

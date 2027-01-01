@@ -215,7 +215,7 @@ namespace {
 // FSK: the line is set bit by bit at the right moments. Windows wakes a thread up to a millisecond late, so the last part is waited out
 class Keyer {
 public:
-    Keyer(Radio& r, const rtty::Settings& s) : r_(r), bit_(1 / s.baud), stop_(s.stop), log_(u::env("OPENRTTY_KEY_TEST")) { timeBeginPeriod(1); at_ = u::mono_seconds(); }
+    Keyer(Radio& r, const rtty::Settings& s) : r_(r), bit_(1 / s.baud), stop_(s.stop), log_(u::env("OPENDIGI_KEY_TEST")) { timeBeginPeriod(1); at_ = u::mono_seconds(); }
     ~Keyer() {
         r_.key(false);
         timeEndPeriod(1);
@@ -339,7 +339,7 @@ void Engine::talk(Settings s, Str id, Tones t) {
                 look = -1;
                 const int v = arrives.volume();
                 if (v == 0) note("No sound: " + dev.name + " is muted or at volume 0 in Windows. Open Settings > Sound here and press Windows volume.", true);
-                else if (loudest == 0) note("No sound arrives at " + dev.name + ". Is OpenRTTY muted in the volume mixer of Windows?", true);
+                else if (loudest == 0) note("No sound arrives at " + dev.name + ". Is OpenDigi muted in the volume mixer of Windows?", true);
                 else if (v > 0 && v < 10) note(dev.name + u::fmt(" is at volume %d of 100 in Windows. Your signal may be weak.", v), true);
             };
             while (!quit_ && !over()) {
@@ -422,6 +422,6 @@ Str Engine::try_output(const Settings& s, const Str& id, Tones t) {
     }
     const int v = arrives.volume();
     if (v == 0) return "Played, but it is muted or at volume 0 in Windows. Press Windows volume.";
-    if (loudest == 0) return "Played, but no sound arrives. Is OpenRTTY muted in the volume mixer?";
+    if (loudest == 0) return "Played, but no sound arrives. Is OpenDigi muted in the volume mixer?";
     return "Played" + (v > 0 ? u::fmt(". Its volume in Windows is %d of 100", v) : Str()) + (loudest > 0 ? u::fmt(", loudest %.0f%%.", loudest * 100) : Str("."));
 }

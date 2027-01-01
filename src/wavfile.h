@@ -11,7 +11,7 @@ public:
         if (h_ == INVALID_HANDLE_VALUE) throw std::runtime_error("The recording could not be started: " + reason());
         // what it is, for other programs, as the recorder of an Icom writes it
         auto tag = [](const char* id, Str t) { t += '\0'; Str o = Str(id) + le((uint32_t)t.size(), 4) + t; if (t.size() & 1) o += '\0'; return o; };
-        const Str list = "INFO" + tag("INAM", title) + tag("ICMT", comment) + tag("ISFT", "OpenRTTY");
+        const Str list = "INFO" + tag("INAM", title) + tag("ICMT", comment) + tag("ISFT", "OpenDigi");
         head_ = Str("fmt ") + le(16, 4) + le(1, 2) + le(1, 2) + le((uint32_t)rate, 4) + le((uint32_t)rate * 2, 4) + le(2, 2) + le(16, 2) + "LIST" + le((uint32_t)list.size(), 4) + list;
         header();
     }

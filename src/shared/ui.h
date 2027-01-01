@@ -225,10 +225,10 @@ private:
 };
 
 // ---------- dialogs ----------
-void info(Window* parent, const Str& msg, const Str& title = "OpenRTTY");
-void warn(Window* parent, const Str& msg, const Str& title = "OpenRTTY");
-void error(Window* parent, const Str& msg, const Str& title = "OpenRTTY");
-bool ask(Window* parent, const Str& msg, const Str& title = "OpenRTTY");
+void info(Window* parent, const Str& msg, const Str& title = "OpenDigi");
+void warn(Window* parent, const Str& msg, const Str& title = "OpenDigi");
+void error(Window* parent, const Str& msg, const Str& title = "OpenDigi");
+bool ask(Window* parent, const Str& msg, const Str& title = "OpenDigi");
 Str open_file(Window* parent, const Str& title, const Str& filter, const Str& initdir = "");   // filter "ADIF|*.adi;*.adif|All|*.*"
 Str save_file(Window* parent, const Str& title, const Str& filter, const Str& def_ext, const Str& initial_name = "",
               const Str& initdir = "");

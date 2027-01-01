@@ -11,7 +11,7 @@ using namespace ui;
 App::App() {
     store.load();
     set_theme(store.get("color_scheme"), store.on("night"));
-    create("OpenRTTY " APP_VERSION, 1240, 800, nullptr, true, false, 1230, 660);
+    create("OpenDigi " APP_VERSION, 1240, 800, nullptr, true, false, 1230, 660);
     build_menu();
     build_ui();
 }
@@ -55,7 +55,7 @@ void App::start() {
     SetFocus(fld_["call"]);
     if (!store.problem.empty()) warn(this, store.problem);
     if (store.get("station_callsign").empty()) {
-        info(this, "Welcome to OpenRTTY!\n\nEnter your station first. Then choose the sound devices of your radio on the page Sound, and the radio on the page Radio.");
+        info(this, "Welcome to OpenDigi!\n\nEnter your station first. Then choose the sound devices of your radio on the page Sound, and the radio on the page Radio.");
         open_settings(this, 0);
     }
 }
@@ -204,7 +204,7 @@ void App::set_op_mode(bool to_psk, double hz, bool by_hand) {
     show_dials();
     show_menu_state();
     call_typed();
-    status(Str(by_hand ? "" : "Heard " + Str(to_psk ? "PSK31" : "RTTY") + " at " + u::fmt("%.0f Hz. ", middle_)) + (to_psk ? "OpenRTTY now receives and sends PSK31." : "OpenRTTY now receives and sends RTTY.") +
+    status(Str(by_hand ? "" : "Heard " + Str(to_psk ? "PSK31" : "RTTY") + " at " + u::fmt("%.0f Hz. ", middle_)) + (to_psk ? "OpenDigi now receives and sends PSK31." : "OpenDigi now receives and sends RTTY.") +
            (!went.empty() ? " The radio goes to " + went + "." : !before_.on && rig_.connected && !fsk_mode(rig_.mode) && !sound_mode(rig_.mode) ? " The radio is in " + rig_.mode + ": press Radio to " + (to_psk ? "PSK31." : "RTTY.") : Str()));
 }
 // RTTY is sent in LSB and PSK31 in USB (or as Settings > Sound says), with data mode or without as before. The dial moves with it, so that
@@ -257,7 +257,7 @@ void App::next_side() {
     side_own_ = true;
     move_to(to);
     set_text(side_btn_, to);
-    status("The radio goes to " + to + ". It stays there until OpenRTTY changes between RTTY and PSK31, or you press Radio to " + Str(psk() ? "PSK31." : "RTTY."));
+    status("The radio goes to " + to + ". It stays there until OpenDigi changes between RTTY and PSK31, or you press Radio to " + Str(psk() ? "PSK31." : "RTTY."));
 }
 static u::DT local_of(int64_t t) {
     const u::DT d = u::from_epoch(t);
@@ -302,11 +302,11 @@ void App::toggle_record() {
         return;
     }
     const double f = dial_mhz();
-    const Str mode = rig_.connected ? rig_.mode : "", name = "OpenRTTY_" + u::utc_str("%Y%m%d_%H%M%S") + "Z" + (f > 0 ? u::fmt("_%.6fMHz", f) : Str()) + ".wav";
+    const Str mode = rig_.connected ? rig_.mode : "", name = "OpenDigi_" + u::utc_str("%Y%m%d_%H%M%S") + "Z" + (f > 0 ? u::fmt("_%.6fMHz", f) : Str()) + ".wav";
     try {
         if (!engine.listen_problem().empty()) throw std::runtime_error("There is no sound to record. " + engine.listen_problem());
         if (!u::make_dirs(record_folder())) throw std::runtime_error("The folder cannot be made: " + record_folder());
-        engine.record(u::path_join(record_folder(), name), "OpenRTTY recording" + (f > 0 ? u::fmt("  %.6f MHz ", f) + mode : Str()) + u::utc_str("  RX %Y-%m-%d %H:%M:%S UTC"));
+        engine.record(u::path_join(record_folder(), name), "OpenDigi recording" + (f > 0 ? u::fmt("  %.6f MHz ", f) + mode : Str()) + u::utc_str("  RX %Y-%m-%d %H:%M:%S UTC"));
         status("Recording the sound of the radio: " + name);
     } catch (std::exception& e) { status(e.what(), true); }
     show_record();
@@ -418,10 +418,10 @@ void App::play_end() {
     received('\n', false);
     add_text("--- end of the recording ---\r\n", ink(RGB(0x70, 0x70, 0x70)));
     lines_ = 1;
-    status("The recording has ended. OpenRTTY hears the radio again.");
+    status("The recording has ended. OpenDigi hears the radio again.");
     show_record();
 }
-// While a recording plays nobody knows yet where its signals are: OpenRTTY goes to them by itself
+// While a recording plays nobody knows yet where its signals are: OpenDigi goes to them by itself
 void App::play_look() {
     const double now = u::mono_seconds();
     if (engine.receiving()) played_heard_ = now;
@@ -454,13 +454,13 @@ bool App::auto_backup(const Str& reason, bool notify) {
     }
 }
 void App::backup_as() {
-    const Str p = save_file(this, "Save a backup copy", "OpenRTTY backup|*.backup|All files|*.*", "backup", backup_name(store, "copy"), store.get("backup_dir"));
+    const Str p = save_file(this, "Save a backup copy", "OpenDigi backup|*.backup|All files|*.*", "backup", backup_name(store, "copy"), store.get("backup_dir"));
     if (p.empty()) return;
     try { write_backup(store, p); status("Backup written: " + p); } catch (std::exception& e) { error(this, e.what()); }
 }
 void App::restore_backup() {
     if (!off_air()) { status("Stop sending first (Esc).", true); return; }
-    const Str p = open_file(this, "Restore from a backup", "OpenRTTY backup|*.backup|All files|*.*", store.get("backup_dir").empty() ? u::data_dir() : store.get("backup_dir"));
+    const Str p = open_file(this, "Restore from a backup", "OpenDigi backup|*.backup|All files|*.*", store.get("backup_dir").empty() ? u::data_dir() : store.get("backup_dir"));
     if (p.empty()) return;
     try {
         const Backup b = read_backup(p);
@@ -905,7 +905,7 @@ void App::input_turned(int v, bool done) {
     input_set(v, in_level_->volume(), done);
     set_text(in_lbl_, "Input\n" + std::to_string(v) + " %");
 }
-// The lowest level of Windows is seldom silence, and some inputs have no level at all: OpenRTTY turns the sound down as well, to nothing at 0.
+// The lowest level of Windows is seldom silence, and some inputs have no level at all: OpenDigi turns the sound down as well, to nothing at 0.
 void App::input_set(int dial, int windows, bool keep) {
     in_set_ = dial;
     in_win_ = windows;
@@ -1474,7 +1474,7 @@ void App::edit_contact() {
 void App::delete_contacts() {
     const auto ids = log_.selected_ids();
     if (ids.empty()) { status("Select contacts in the list first."); return; }
-    if (!ask(this, "Delete " + std::to_string(ids.size()) + (ids.size() == 1 ? " contact" : " contacts") + " from OpenRTTY?\n\nWhat OpenLogBook has of them stays there. This cannot be undone.")) return;
+    if (!ask(this, "Delete " + std::to_string(ids.size()) + (ids.size() == 1 ? " contact" : " contacts") + " from OpenDigi?\n\nWhat OpenLogBook has of them stays there. This cannot be undone.")) return;
     const std::set<long long> gone(ids.begin(), ids.end());
     auto& v = store.contacts;
     v.erase(std::remove_if(v.begin(), v.end(), [&](const Row& q) { return gone.count(u::to_int(u::get(q, "_id")).value_or(0)) > 0; }), v.end());
@@ -1486,7 +1486,7 @@ void App::export_file(bool cab) {
     if (cab && c.key.empty()) { info(this, "Choose the contest in the Contest menu first."); return; }
     std::vector<Row> rows = c.key.empty() ? store.contacts : contest_contacts();
     if (rows.empty()) { info(this, "There are no contacts to export."); return; }
-    if (cab && !c.olb.empty()) info(this, "This makes a plain Cabrillo file of the contacts OpenRTTY has. The " + c.title + " window of OpenLogBook knows the categories and the score: "
+    if (cab && !c.olb.empty()) info(this, "This makes a plain Cabrillo file of the contacts OpenDigi has. The " + c.title + " window of OpenLogBook knows the categories and the score: "
                                           "its own Cabrillo file is the better one to send in.");
     const Str p = save_file(this, cab ? "Export Cabrillo" : "Export ADIF", cab ? "Cabrillo|*.log|All|*.*" : "ADIF|*.adi|All|*.*", cab ? "log" : "adi", u::upper(store.get("station_callsign")));
     if (p.empty()) return;

@@ -104,10 +104,10 @@ void App::build_menu() {
     item(m, 251, "F1 to F12 send at once", [this]() { set_option("fkeys_send", store.on("fkeys_send") ? "0" : "1"); });
     m = sub("Help");
     item(m, 260, "User's Guide", [this]() { open_guide(); });
-    item(m, 261, "About OpenRTTY", [this]() {
-        info(this, "OpenRTTY " APP_VERSION "\nRTTY and PSK31 for amateur radio, by AD8MP\n\nIt receives and sends RTTY and PSK31 with the sound of your radio, RTTY also by FSK, reads and tunes "
+    item(m, 261, "About OpenDigi", [this]() {
+        info(this, "OpenDigi " APP_VERSION "\nRTTY and PSK31 for amateur radio, by AD8MP\n\nIt receives and sends RTTY and PSK31 with the sound of your radio, RTTY also by FSK, reads and tunes "
                    "the radio, and puts your contacts in OpenLogBook.\n\nThe window, the radio control and the sound come from OpenLogBook. Radio data: wfview, (C) W6EL and M0VSE, GPL v3, and Hamlib, (C) the Hamlib Group, LGPL v2.1.\n\n"
-                   "Free software under the GNU GPL v3. See LICENSE.", "About OpenRTTY");
+                   "Free software under the GNU GPL v3. See LICENSE.", "About OpenDigi");
     });
     SetMenu(hwnd, menu_);
 }
@@ -360,8 +360,8 @@ void App::build_ui() {
     }
     hint_on(side_btn_, "The mode of the radio. Click for the next one: LSB, LSB-D, USB, USB-D.\nThe signal under the cursor stays there. Your choice holds until the next change\nbetween RTTY and PSK31, which brings the usual one: LSB for RTTY, USB for PSK31.");
     hint_on(zone_btn_, "The time zone of the clock and of the new messages in the text (Z: UTC, L: local).\nClick: UTC or the time of this computer. The log always has UTC.");
-    hint_on(mode_btn_, "The mode OpenRTTY receives and sends now. The radio goes with it: LSB for RTTY, USB for PSK31.\nClick: RTTY or PSK31 (Ctrl+M)");
-    hint_on(auto_, "When the present mode hears nothing for 5 seconds and the other one is on the band,\nOpenRTTY changes to it. Not during a contact, a contest or while you type.");
+    hint_on(mode_btn_, "The mode OpenDigi receives and sends now. The radio goes with it: LSB for RTTY, USB for PSK31.\nClick: RTTY or PSK31 (Ctrl+M)");
+    hint_on(auto_, "When the present mode hears nothing for 5 seconds and the other one is on the band,\nOpenDigi changes to it. Not during a contact, a contest or while you type.");
     hint_on(rec_btn_, "Record: the sound of the radio, in a WAV file. Click again to stop.\nFile > Open the recordings folder");
     hint_on(play_btn_, "Play Back: the last recording, on the computer's speakers. Click again to stop.\nRight click: choose a recording");
     hint_on(sq_dial_.box.hwnd, "How clear a signal must be before its letters are printed.\nClick: automatic, or by hand again");

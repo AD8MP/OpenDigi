@@ -1,4 +1,4 @@
-// SQLite: OpenLogBook's data, which are only read, and OpenRTTY's own callbook.db. Windows 10 and 11 have it as winsqlite3.dll;
+// SQLite: OpenLogBook's data, which are only read, and OpenDigi's own callbook.db. Windows 10 and 11 have it as winsqlite3.dll;
 // otherwise libsqlite3-0.dll beside the program is used, as OpenLogBook has it.
 #pragma once
 #include "shared/util.h"

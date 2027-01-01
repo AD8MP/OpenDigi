@@ -1,5 +1,5 @@
 @echo off
-rem Build the installer, OpenRTTY-Setup-x.y.z.zip in the folder above, from the openrtty.exe built before it (run ..\build.bat first).
+rem Build the installer, OpenDigi-Setup-x.y.z.zip in the folder above, from the opendigi.exe built before it (run ..\build.bat first).
 setlocal
 cd /d "%~dp0"
 where g++ >nul 2>nul
@@ -19,6 +19,6 @@ set LIBS=-lversion -lcomctl32 -lole32 -luuid -lshell32 -lgdi32 -luser32 -ladvapi
 windres -DUNINSTALL setup.rc -O coff -o build\uninstall_res.o || exit /b 1
 g++ %FLAGS% -DUNINSTALL -o build\uninstall.exe setup.cpp build\uninstall_res.o %LIBS% || exit /b 1
 windres setup.rc -O coff -o build\setup_res.o || exit /b 1
-g++ %FLAGS% -o build\OpenRTTY-Setup-%VER%.exe setup.cpp build\setup_res.o %LIBS% || exit /b 1
-powershell -NoProfile -Command "Compress-Archive -Force -Path 'build\OpenRTTY-Setup-%VER%.exe','build\README.txt' -DestinationPath '..\OpenRTTY-Setup-%VER%.zip'" || exit /b 1
-echo Built OpenRTTY-Setup-%VER%.zip
+g++ %FLAGS% -o build\OpenDigi-Setup-%VER%.exe setup.cpp build\setup_res.o %LIBS% || exit /b 1
+powershell -NoProfile -Command "Compress-Archive -Force -Path 'build\OpenDigi-Setup-%VER%.exe','build\README.txt' -DestinationPath '..\OpenDigi-Setup-%VER%.zip'" || exit /b 1
+echo Built OpenDigi-Setup-%VER%.zip

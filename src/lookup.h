@@ -1,6 +1,6 @@
 // Who is it? The lookups of OpenLogBook, in the order chosen there (Tools > Lookup methods): QRZ.com, HamQTH.com, its offline callbook
 // (FCC, ISED), your log and the country list. OpenLogBook's data folder is only read; OpenLogBook need not run. Without OpenLogBook the
-// callbook and the country list are OpenRTTY's own (callbook.h).
+// callbook and the country list are OpenDigi's own (callbook.h).
 #pragma once
 #include "shared/util.h"
 #include <memory>
@@ -24,7 +24,7 @@ public:
     // the passwords as secret_keep makes them). Then the calls below may come from any thread, one after another
     void configure(const std::map<Str, Str>& settings);
     // Text values: name, fullname, address, qth, state, cnty, country, dxcc, cont, cqz, ituz, gridsquare, license_class, dist_km, sp_bearing,
-    // lp_bearing, loc_quality, sources ... mine: the contacts OpenRTTY has with the station, the newest first
+    // lp_bearing, loc_quality, sources ... mine: the contacts OpenDigi has with the station, the newest first
     Row find(const Str& call, const Str& my_grid, const std::vector<Row>& mine, StrVec& errors);
     LookupSetup setup();
     static Str folder(const Str& chosen);            // "" when OpenLogBook's data are not found

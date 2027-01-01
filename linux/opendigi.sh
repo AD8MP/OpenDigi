@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Starts OpenRTTY on Linux. The program itself is openrtty.exe, run by Wine (https://www.winehq.org).
-# Wine gets a folder of its own for OpenRTTY, so nothing you already use Wine for is touched.
-#   ./openrtty.sh              start the program
-#   ./openrtty.sh --ports      show which COM number each USB serial port has
-#   ./openrtty.sh --menu       add OpenRTTY to the applications menu
-#   ./openrtty.sh --reset      set up the Wine folder again (contacts and settings are not touched)
+# Starts OpenDigi on Linux. The program itself is opendigi.exe, run by Wine (https://www.winehq.org).
+# Wine gets a folder of its own for OpenDigi, so nothing you already use Wine for is touched.
+#   ./opendigi.sh              start the program
+#   ./opendigi.sh --ports      show which COM number each USB serial port has
+#   ./opendigi.sh --menu       add OpenDigi to the applications menu
+#   ./opendigi.sh --reset      set up the Wine folder again (contacts and settings are not touched)
 set -u
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-export WINEPREFIX="${OPENRTTY_WINE:-${XDG_DATA_HOME:-$HOME/.local/share}/openrtty/wine}"
+export WINEPREFIX="${OPENDIGI_WINE:-${XDG_DATA_HOME:-$HOME/.local/share}/opendigi/wine}"
 export WINEARCH=win64 WINEDEBUG="${WINEDEBUG:--all}"
 # no offers to download Mono or Gecko (the program needs neither) and no file types taken over
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}mscoree,mshtml=;winemenubuilder.exe=d"
@@ -16,8 +16,8 @@ setup_version=1
 say() {   # on the terminal, and in a window when started from a menu
     printf '%s\n' "$1" >&2
     [ -t 2 ] && return
-    if command -v zenity >/dev/null; then zenity --error --no-markup --title=OpenRTTY --text="$1" 2>/dev/null
-    elif command -v kdialog >/dev/null; then kdialog --title OpenRTTY --error "$1" 2>/dev/null
+    if command -v zenity >/dev/null; then zenity --error --no-markup --title=OpenDigi --text="$1" 2>/dev/null
+    elif command -v kdialog >/dev/null; then kdialog --title OpenDigi --error "$1" 2>/dev/null
     elif command -v xmessage >/dev/null; then xmessage "$1"; fi
 }
 
@@ -37,54 +37,54 @@ ports() {
 
 menu() {
     local apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-    mkdir -p "$apps" && cat > "$apps/openrtty.desktop" <<END
+    mkdir -p "$apps" && cat > "$apps/opendigi.desktop" <<END
 [Desktop Entry]
 Type=Application
-Name=OpenRTTY
+Name=OpenDigi
 Comment=RTTY and PSK31 for amateur radio
-Exec="$here/openrtty.sh"
-Icon=$here/openrtty.png
+Exec="$here/opendigi.sh"
+Icon=$here/opendigi.png
 Categories=HamRadio;Network;
-StartupWMClass=openrtty.exe
+StartupWMClass=opendigi.exe
 END
-    echo "OpenRTTY is now in the applications menu. Run this again if you move the folder."
+    echo "OpenDigi is now in the applications menu. Run this again if you move the folder."
 }
 
 case "${1:-}" in
     --ports) ports; exit;;
     --menu) menu; exit;;
-    --reset) rm -f "$WINEPREFIX/.openrtty-setup";;
+    --reset) rm -f "$WINEPREFIX/.opendigi-setup";;
     -h|--help) sed -n '2,8s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit;;
 esac
 
-if [ "$(uname -m)" != x86_64 ]; then say "OpenRTTY needs a 64-bit Intel or AMD computer (this one is $(uname -m))."; exit 1; fi
-if [ "$(id -u)" = 0 ]; then say "Please start OpenRTTY as your normal user, without sudo."; exit 1; fi
+if [ "$(uname -m)" != x86_64 ]; then say "OpenDigi needs a 64-bit Intel or AMD computer (this one is $(uname -m))."; exit 1; fi
+if [ "$(id -u)" = 0 ]; then say "Please start OpenDigi as your normal user, without sudo."; exit 1; fi
 wine=
 for w in wine wine64 /opt/wine-stable/bin/wine /opt/wine-staging/bin/wine /opt/wine-devel/bin/wine /usr/lib/wine/wine64; do
     if command -v "$w" >/dev/null; then wine="$w"; break; fi
 done
 if [ -z "$wine" ]; then
-    say "OpenRTTY needs Wine, which is not installed. Open a terminal and run the line for your Linux:
+    say "OpenDigi needs Wine, which is not installed. Open a terminal and run the line for your Linux:
 
 Ubuntu, Mint, Debian:  sudo apt install wine
 Fedora:  sudo dnf install wine
 Arch, Manjaro:  sudo pacman -S wine
 openSUSE:  sudo zypper install wine
 
-Then start OpenRTTY again."
+Then start OpenDigi again."
     exit 1
 fi
-if [ ! -w "$here" ]; then say "OpenRTTY keeps its contacts beside itself, and you cannot write to $here. Move the folder to your home folder."; exit 1; fi
+if [ ! -w "$here" ]; then say "OpenDigi keeps its contacts beside itself, and you cannot write to $here. Move the folder to your home folder."; exit 1; fi
 
-if [ "$(cat "$WINEPREFIX/.openrtty-setup" 2>/dev/null)" != "$setup_version" ]; then
-    echo "Preparing Wine for OpenRTTY. This is done once and can take a minute..."
+if [ "$(cat "$WINEPREFIX/.opendigi-setup" 2>/dev/null)" != "$setup_version" ]; then
+    echo "Preparing Wine for OpenDigi. This is done once and can take a minute..."
     mkdir -p "$WINEPREFIX"
     if ! "$wine" wineboot -i >/dev/null 2>&1; then say "Wine could not be set up. To see why, run:  WINEPREFIX=\"$WINEPREFIX\" $wine wineboot -i"; exit 1; fi
     have() { command -v fc-list >/dev/null && [ -n "$(fc-list "$1" family 2>/dev/null)" ]; }
     pick() { local f; for f in "$@"; do if have "$f"; then echo "$f"; return; fi; done; echo Tahoma; }
     sans="$(pick 'Segoe UI' 'Open Sans' 'Noto Sans' 'Liberation Sans' 'DejaVu Sans')"
     mono="$(pick Consolas Inconsolata 'Liberation Mono' 'Noto Sans Mono' 'DejaVu Sans Mono')"
-    reg="$WINEPREFIX/openrtty.reg"
+    reg="$WINEPREFIX/opendigi.reg"
     {
         echo 'REGEDIT4'; echo
         echo '[HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements]'
@@ -93,12 +93,12 @@ if [ "$(cat "$WINEPREFIX/.openrtty-setup" 2>/dev/null)" != "$setup_version" ]; t
         echo; echo '[HKEY_LOCAL_MACHINE\Software\Wine\Ports]'
         for n in 0 1 2 3 4 5 6 7; do echo "\"COM$((11 + n))\"=\"/dev/ttyUSB$n\""; echo "\"COM$((21 + n))\"=\"/dev/ttyACM$n\""; done
         # links open in the Linux web browser
-        for k in .html .htm; do echo; echo "[HKEY_CLASSES_ROOT\\$k]"; echo '@="OpenRTTY.web"'; done
-        echo; echo '[HKEY_CLASSES_ROOT\OpenRTTY.web\shell\open\command]'; echo '@="C:\\windows\\system32\\winebrowser.exe \"%1\""'
+        for k in .html .htm; do echo; echo "[HKEY_CLASSES_ROOT\\$k]"; echo '@="OpenDigi.web"'; done
+        echo; echo '[HKEY_CLASSES_ROOT\OpenDigi.web\shell\open\command]'; echo '@="C:\\windows\\system32\\winebrowser.exe \"%1\""'
     } > "$reg"
     "$wine" regedit /S "$reg" >/dev/null 2>&1
     "${wine%wine*}wineserver" -k 2>/dev/null || wineserver -k 2>/dev/null   # the ports are read when Wine starts
-    echo "$setup_version" > "$WINEPREFIX/.openrtty-setup"
+    echo "$setup_version" > "$WINEPREFIX/.opendigi-setup"
 fi
 [ "${1:-}" = --reset ] && shift
-cd "$here" && exec "$wine" openrtty.exe "$@"
+cd "$here" && exec "$wine" opendigi.exe "$@"

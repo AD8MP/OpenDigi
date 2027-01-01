@@ -154,7 +154,7 @@ GuideWindow* g_guide = nullptr;
 class GuideWindow : public Window {
 public:
     GuideWindow() : topics_(load_topics()) {
-        create("OpenRTTY - User's Guide", 1180, 780, nullptr, true, false, 640, 400);
+        create("OpenDigi - User's Guide", 1180, 780, nullptr, true, false, 640, 400);
         root.margin = S(10);
         root.hgap = S(10);
         root.col_weight(1, 1);

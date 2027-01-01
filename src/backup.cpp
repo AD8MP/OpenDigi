@@ -13,7 +13,7 @@ static void write_whole(const Str& path, const Str& text) {   // and read again:
 }
 Str backup_name(const Store& store, const Str& reason) {
     const Str call = u::replace_all(u::upper(store.get("station_callsign")), "/", "-");
-    return "openrtty_" + (call.empty() ? "log" : call) + "_" + u::utc_str("%Y%m%d_%H%M%S") + "_" + reason;
+    return "opendigi_" + (call.empty() ? "log" : call) + "_" + u::utc_str("%Y%m%d_%H%M%S") + "_" + reason;
 }
 void write_backup(const Store& store, const Str& path) {
     Json j = Json::object(), s = Json::object(), c = Json::array();
@@ -35,7 +35,7 @@ Backup read_backup(const Str& path) {
     if (!u::read_file(path, t)) throw std::runtime_error("The file cannot be read: " + path);
     bool ok = false;
     const Json j = Json::parse(t, &ok);
-    if (!ok || j["program"].str() != APP_NAME || j["settings"].t != Json::Object || j["contacts"].t != Json::Array) throw std::runtime_error(u::basename(path) + " is not a backup of OpenRTTY, or it is damaged.");
+    if (!ok || (j["program"].str() != APP_NAME && j["program"].str() != "OpenRTTY") || j["settings"].t != Json::Object || j["contacts"].t != Json::Array) throw std::runtime_error(u::basename(path) + " is not a backup of OpenDigi, or it is damaged.");
     Backup b{j["version"].str(), j["made"].str(), {}, {}};
     for (auto& [k, v] : j["settings"].o) b.settings[k] = v.str();
     for (auto& r : j["contacts"].a) {
@@ -51,7 +51,8 @@ Str make_backup(const Store& store, const Str& reason) {
     const Str base = u::path_join(dir, backup_name(store, reason));
     write_backup(store, base + ENDING);
     if (store.on("backup_adif")) write_whole(base + ".adi", adif(store.contacts));
-    StrVec all = u::list_dir(dir, Str("openrtty_*") + ENDING);
+    StrVec all = u::list_dir(dir, Str("opendigi_*") + ENDING);
+    for (auto& n : u::list_dir(dir, Str("openrtty_*") + ENDING)) all.push_back(n);   // made when the program was called OpenRTTY
     std::vector<std::pair<int64_t, Str>> old;
     for (auto& n : all) old.push_back({u::file_mtime(u::path_join(dir, n)), n});
     std::sort(old.rbegin(), old.rend());

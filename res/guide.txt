@@ -1,6 +1,6 @@
 = Start here
 # Welcome
-OpenRTTY {VERSION} receives and sends **RTTY** and **PSK31** with your radio and your computer, and gives your contacts to OpenLogBook.
+OpenDigi {VERSION}, which was called OpenRTTY before, receives and sends **RTTY** and **PSK31** with your radio and your computer, and gives your contacts to OpenLogBook.
 ![main|The main window with an RTTY signal. Left: the form for the contact. Right: the band, the controls, the received text, and the box you type in. Below: your log.]
 !tip | Click a chapter at the left to open or close it. Type a word in **Find** to see only the topics that have it; the hits are marked in the text. A % stands for any text in between: level%ALC.
 ## Where to go
@@ -29,8 +29,8 @@ OpenRTTY {VERSION} receives and sends **RTTY** and **PSK31** with your radio and
 @Reverse | Turns the RTTY tones round. PSK31 does not need it.
 @Lock TX | You send where you sent before, wherever you click to listen. Off, you send where you listen.
 @LSB-D | The mode of the radio. Each click goes to the next: LSB, LSB-D, USB, USB-D. See LSB-D and USB-D.
-@RTTY / PSK31 | The mode OpenRTTY receives and sends now. Click it to change to the other one (Ctrl+M). The radio goes to the sideband for it.
-@Auto | OpenRTTY changes between RTTY and PSK31 by itself. See the topic about it.
+@RTTY / PSK31 | The mode OpenDigi receives and sends now. Click it to change to the other one (Ctrl+M). The radio goes to the sideband for it.
+@Auto | OpenDigi changes between RTTY and PSK31 by itself. See the topic about it.
 @UTC / Local | The time zone of the clock at the left and of the new messages in the text. Click it for UTC or the time of your computer. The log, the names of the recordings and all exports always have UTC.
 @Sound | The level that comes in. Green is right, yellow is almost nothing, red is too much.
 @Copy all text, Clear | Copies all received text, and empties the window.
@@ -64,7 +64,7 @@ The upper right corner of the dark picture tells how good the signal is that you
 @PD | Phase deviation: how many degrees the turns of the phase are off, on average. A good signal has 0 to 10 degrees, noise 40 and more. Noise, fading and a wrong tuning make it larger.
 !note | These numbers tell about the station you hear, on its way to you. For your own signal ask the other station.
 # Auto: RTTY or PSK31
-With **Auto** on, which it is at first, OpenRTTY looks for the other mode when the present one has heard nothing for 5 seconds. When it recognises a signal twice in a row, it changes to that mode, tunes to it, and shows the last seconds of its text as well, so that you miss little.
+With **Auto** on, which it is at first, OpenDigi looks for the other mode when the present one has heard nothing for 5 seconds. When it recognises a signal twice in a row, it changes to that mode, tunes to it, and shows the last seconds of its text as well, so that you miss little.
 It leaves the mode alone:
 - while a callsign is in the form, while text waits in your box, and while you send
 - for a minute after you sent, because an answer may come
@@ -75,30 +75,30 @@ A click on a signal of the other mode changes to that mode at once.
 !note | The radio goes with it: to USB or USB-D for PSK31, to LSB or LSB-D for RTTY. The frequency on its dial changes too, so that the signal stays under the cursor. See LSB-D and USB-D. While a recording plays, the radio is left alone.
 !note | A weak or very short signal may not be recognised. Then use the button. If you want to stay in one mode, turn Auto off.
 # Nothing readable comes in
-- **Is it the right mode?** Two lines are RTTY, one thin line is PSK31. FT8 and other modes look like thin lines that start and stop every 15 seconds. OpenRTTY does not read those.
-- **RTTY: try Reverse.** The other station may be upside down, or your radio is in the wrong sideband. OpenRTTY reads the mode of the radio and turns the tones round for USB by itself; without radio control choose the sideband in the **Radio** menu.
+- **Is it the right mode?** Two lines are RTTY, one thin line is PSK31. FT8 and other modes look like thin lines that start and stop every 15 seconds. OpenDigi does not read those.
+- **RTTY: try Reverse.** The other station may be upside down, or your radio is in the wrong sideband. OpenDigi reads the mode of the radio and turns the tones round for USB by itself; without radio control choose the sideband in the **Radio** menu.
 - Some RTTY stations use another speed or shift: look in the **Modem** menu. Amateurs nearly always use 45.45 baud and 170 Hz.
-- Some stations send PSK63 or QPSK31. OpenRTTY reads BPSK31, which is what "PSK31" nearly always means.
+- Some stations send PSK63 or QPSK31. OpenDigi reads BPSK31, which is what "PSK31" nearly always means.
 - A strong station beside yours: narrow the radio's filter to 500 or 300 Hz.
 - Turn the noise reduction, the noise blanker and the automatic notch of the radio off. Each of them can take the signal for noise.
 - The Squelch dial is too high: turn it down, or click it for the automatic squelch.
 # Record what the radio hears
 Press the **red dot**, to the right of Clear. The button then shows a **square** and the time. Press it again to end. The recording goes on when you change the mode, the frequency or the settings.
 Each recording is a WAV file with the date, the time in UTC and the frequency in its name. **File > Open the recordings folder** shows them.
-- What is recorded is the sound as it comes from the radio, before the Input gain of OpenRTTY, the squelch and the filters. So a recording can be read again later.
-- One hour takes about 86 MB. OpenRTTY never deletes a recording.
+- What is recorded is the sound as it comes from the radio, before the Input gain of OpenDigi, the squelch and the filters. So a recording can be read again later.
+- One hour takes about 86 MB. OpenDigi never deletes a recording.
 - While you send, the recording has what the radio gives back then, often silence.
 # Play back a recording
 The **green arrow** beside the red dot plays recordings.
 ![play|A recording is played and read. The square stops it.]
 - **Left click**: the last recording. The arrow becomes a **square** with the time; click it to stop.
 - **Right click**: choose which one. **File > Play back a recording** does the same. WAV files of other programs, such as those of an Icom radio, can be played, too (16 bits).
-You hear it on the computer's speakers, never on the radio, as loud as the **Speakers** dial says, or half loud when that is at 0. And OpenRTTY **reads it**, as if it came from the radio: the text, the dark picture and the scope show the recording. It looks for the signal by itself, and with Auto on it changes between RTTY and PSK31. Click another signal to read that one, play it again with another Squelch, or try Reverse.
-- The date and the time in the text are those of the recording, not of now. OpenRTTY takes them from the file. Recordings of OpenRTTY have UTC, which is shown in the time zone you chose. A file of an Icom radio has the clock of the radio in its name; the time is then shown without Z or L. If the file has no date, you see how far into the recording it is.
+You hear it on the computer's speakers, never on the radio, as loud as the **Speakers** dial says, or half loud when that is at 0. And OpenDigi **reads it**, as if it came from the radio: the text, the dark picture and the scope show the recording. It looks for the signal by itself, and with Auto on it changes between RTTY and PSK31. Click another signal to read that one, play it again with another Squelch, or try Reverse.
+- The date and the time in the text are those of the recording, not of now. OpenDigi takes them from the file. Recordings of OpenDigi have UTC, which is shown in the time zone you chose. A file of an Icom radio has the clock of the radio in its name; the time is then shown without Z or L. If the file has no date, you see how far into the recording it is.
 - Two gray lines in the text show where the recording begins and ends. The lamp at the left says **PLAY**.
 - The radio is not heard or read meanwhile. A recording that is being made goes on.
 - You cannot send while a recording plays. Stop it first.
-- At the end OpenRTTY goes back to the mode and the place where it listened before.
+- At the end OpenDigi goes back to the mode and the place where it listened before.
 !note | A contact that you log while a recording plays gets the present time and the present frequency of the radio. Correct them with **Edit**.
 
 = Sound levels
@@ -112,7 +112,7 @@ You hear it on the computer's speakers, never on the radio, as loud as the **Spe
 @Red | Too much. The sound is cut off, which makes false lines beside each signal and wrong letters. For PSK31 this is worse than for RTTY.
 More than green is no better: a weak signal is read just as well at half of the bar. What counts is that the strongest signal still fits.
 !tip | On a crowded band one strong station makes the radio turn everything down (AGC), and weak ones vanish in time with it. Turn the RF gain down, or use a narrower filter.
-The dial goes from no sound at 0 % to the full sound at 100 %. It moves the recording level that Windows has for the radio, so other programs that hear the radio notice it too, and OpenRTTY turns its own sound down with it, because the lowest level of Windows is often not silent.
+The dial goes from no sound at 0 % to the full sound at 100 %. It moves the recording level that Windows has for the radio, so other programs that hear the radio notice it too, and OpenDigi turns its own sound down with it, because the lowest level of Windows is often not silent.
 # Squelch: text or silence
 The squelch decides how clear a signal must be before its letters are printed. It does not go by loudness: with noise alone it stays closed, however loud the noise is.
 ## Automatic
@@ -121,7 +121,7 @@ The squelch decides how clear a signal must be before its letters are printed. I
 - In a short fade the text waits. When the station comes back, it goes on with what was read in between. When the station has stopped, nothing more is printed.
 - Noise alone prints nothing.
 ![squelch|Left: the squelch as you set it. Right: automatic, after a click on the dial.]
-It works for RTTY and PSK31, and helps weak RTTY stations most. OpenRTTY remembers whether it is on.
+It works for RTTY and PSK31, and helps weak RTTY stations most. OpenDigi remembers whether it is on.
 ## By hand
 @About 50 % | The best place to start. Noise alone prints nothing, and most signals print.
 @20 to 40 % | For weak or fading stations. Some stray letters appear between the stations.
@@ -136,11 +136,11 @@ The **Speakers** dial plays what the radio hears on the output that Windows uses
 **Click** the dial, without turning it, to let the squelch work on the speakers as well.
 ![speakers|Left: the squelch does not touch the speakers. Right: SQL, the squelch silences them too.]
 @Squelch off for the speakers | You hear everything, as on the radio's own speaker: the noise and all signals. Use it when you tune around the band, look for a station by ear, or want to know if the band is open.
-@Squelch on for the speakers (SQL) | Silence until OpenRTTY recognises a signal at its marks. Use it when you wait on a frequency or do something else in the room: when you hear tones, there is text to read. The first moment of a signal is cut off, because it must be recognised first.
+@Squelch on for the speakers (SQL) | Silence until OpenDigi recognises a signal at its marks. Use it when you wait on a frequency or do something else in the room: when you hear tones, there is text to read. The first moment of a signal is cut off, because it must be recognised first.
 - How soon SQL opens is set with the **Squelch** dial, by hand or automatic. If a station you can read stays silent, turn Squelch down.
 - SQL opens for the signal at the marks only. A station elsewhere in the picture does not open it, but once it is open you hear all that the radio hears.
 - While you send, the speakers are silent.
-- When the usual output of Windows is the radio itself, OpenRTTY plays nothing and says so, because the sound would go back into the radio. Choose your speakers in Windows Settings > System > Sound.
+- When the usual output of Windows is the radio itself, OpenDigi plays nothing and says so, because the sound would go back into the radio. Choose your speakers in Windows Settings > System > Sound.
 # Output and ALC
 **ALC** (automatic level control) is the part of the radio that holds a signal back when too much sound comes in. It holds back by bending the signal, and a bent signal gets wide: neighbours are disturbed, and you are harder to read. So the sound must be strong enough for the power you want, and no stronger.
 ![alc|What the ALC meter should show]
@@ -151,7 +151,7 @@ The **Speakers** dial plays what the radio hears on the output that Windows uses
 2. **Set the power on the radio first.** RTTY: what the radio can bear all the time, often half, 50 of 100 watts. PSK31: a quarter to a half, 25 to 50 of 100 watts. You can enter it in **Settings > Radio > Power to send with**.
 3. Turn the **speech processor (compressor) off**, and use the data mode of the radio (LSB-D, USB-D), which switches it and the microphone off by itself.
 4. Set the USB input level of the radio in the middle. At an Icom it is **USB MOD Level**, 30 to 50 %.
-5. Choose the mode in OpenRTTY: RTTY or PSK31. Each keeps its own output level.
+5. Choose the mode in OpenDigi: RTTY or PSK31. Each keeps its own output level.
 6. Open **Settings > Sound** and press **Test on the air**. The radio transmits for up to 45 seconds. In PSK31 this is the idle signal, which shows the full strength.
 7. Show the ALC meter on the radio. Turn the **Sending level** dial down until the ALC does not move, then up in small steps. **RTTY:** stop where it just begins to move. **PSK31:** stop a little before that.
 8. Look at the power meter. PSK31 shows about half of the set power on an average meter, because the strength changes. That is right. Do not turn the level up to make it more.
@@ -164,7 +164,7 @@ The **Output** dial on the main window is the same level. You can turn it at any
 - **Yaesu, Kenwood**: any ALC reading means that ALC works. Aim for none in PSK31.
 - Set it again after you change the band, the power or a level in the radio's menu. The **Presets** help with that.
 ## Check yourself
-Ask for a report. A clean PSK31 signal has one line; a pair of weaker lines beside it means too much Output. OpenRTTY and some other programs show IMD: -25 dB or lower is good, -20 dB or higher is too much. A web receiver (WebSDR, KiwiSDR) shows your own signal, too.
+Ask for a report. A clean PSK31 signal has one line; a pair of weaker lines beside it means too much Output. OpenDigi and some other programs show IMD: -25 dB or lower is good, -20 dB or higher is too much. A web receiver (WebSDR, KiwiSDR) shows your own signal, too.
 # Presets
 The dial with the numbers 1 to 6 keeps **Output, Input and Squelch** together, for example for each band.
 - The **mouse wheel** moves its pointer and changes nothing else.
@@ -186,7 +186,7 @@ There are four sets: Everyday, Contest: run (you call CQ), Contest: S&P (search 
 ![messages|The set for PSK31. Small letters are faster there.]
 **Esc** stops at once.
 ## Codes for your own messages
-Write a code in a message, and OpenRTTY puts the right words in its place when it goes out. A code is written in the curly brackets, all in capitals or all in small letters.
+Write a code in a message, and OpenDigi puts the right words in its place when it goes out. A code is written in the curly brackets, all in capitals or all in small letters.
 @{CALL} | The callsign of the other station. Without one a message with this code is not sent.
 @{NAME} | The name of the other operator.
 @{RST} | The report in **RST Sent**; 599 if the box is empty.
@@ -211,25 +211,25 @@ In **RTTY** what you type or paste turns into capital letters at once, because R
 In RTTY only capital letters, figures and - $ ! & # ' ( ) " / : ; ? , . exist. PSK31 has capital and small letters and all signs of the keyboard. Letters with accents are not sent.
 One transmission stops by itself after 5 minutes. The limit is in **Settings > Keying**.
 # Power
-RTTY is on the air all the time, which heats a radio more than speech. In **Settings > Radio** you can enter the **Power to send with** in watts. OpenRTTY reads the radio's own power when it connects, sets yours, and puts the radio's own back when it closes. If the radio was turned off first, that happens the next time OpenRTTY starts.
+RTTY is on the air all the time, which heats a radio more than speech. In **Settings > Radio** you can enter the **Power to send with** in watts. OpenDigi reads the radio's own power when it connects, sets yours, and puts the radio's own back when it closes. If the radio was turned off first, that happens the next time OpenDigi starts.
 The same power is used for RTTY and PSK31. If you use both, enter what PSK31 needs, or change it when you change the mode.
 ![radio|Settings > Radio]
 # LSB-D and USB-D
-**RTTY** uses LSB on all bands, **PSK31** uses USB on all bands. That is what nearly everybody does. OpenRTTY sets the radio so when you press **Radio to RTTY** or **Radio to PSK31**, change between RTTY and PSK31 (by the button or by Auto), choose a part of a band in the **Radio** menu, or go to another band in the **Freq** box. A sideband you choose on the radio itself is left alone until then. The Radio menu and Settings > Sound can change the side for each mode.
+**RTTY** uses LSB on all bands, **PSK31** uses USB on all bands. That is what nearly everybody does. OpenDigi sets the radio so when you press **Radio to RTTY** or **Radio to PSK31**, change between RTTY and PSK31 (by the button or by Auto), choose a part of a band in the **Radio** menu, or go to another band in the **Freq** box. A sideband you choose on the radio itself is left alone until then. The Radio menu and Settings > Sound can change the side for each mode.
 **With or without data:** a change between RTTY and PSK31 keeps it. LSB becomes USB, and LSB-D becomes USB-D.
 **The dial moves with the sideband,** so that the station under the cursor stays there. A station that you hear at 1500 Hz is 1500 Hz below the dial in LSB, and 1500 Hz above it in USB. So the dial goes down by 3000 Hz from LSB to USB, and up by the same on the way back. The other signals in the picture change sides.
 **The button left of RTTY / PSK31** chooses the mode of the radio yourself: LSB, LSB-D, USB, USB-D, one after the other. Your choice holds until the next change between RTTY and PSK31.
 The RTTY tones change places with the sideband, so that your signal on the air is right in both. PSK31 is the same in both; only the frequency counts the other way.
-When the radio is in plain LSB or USB, OpenRTTY puts it in the data mode for the message, and back afterwards. OpenLogBook's Voice Key does the same. Without the data mode the radio would send its microphone.
+When the radio is in plain LSB or USB, OpenDigi puts it in the data mode for the message, and back afterwards. OpenLogBook's Voice Key does the same. Without the data mode the radio would send its microphone.
 # The radio transmits, but without power
 - The line at the bottom says which sound output is used. It must be the radio, not your speakers: **Settings > Sound**.
 - "The radio takes its sound from MIC": choose **Radio > Set the radio to take data sound from USB**. That sets DATA MOD in the radio's menu.
-- "Muted or at volume 0": press **Windows volume** in Settings > Sound, and turn up the output of the radio, and OpenRTTY in the list of programs.
+- "Muted or at volume 0": press **Windows volume** in Settings > Sound, and turn up the output of the radio, and OpenDigi in the list of programs.
 - Raise the **Output** dial, or the USB MOD level in the radio's menu.
 # Icom radios, such as the IC-7300
 - Sound: set DATA MOD to USB, and choose CAT command in **Settings > Keying**.
 - FSK: set USB SEND to RTS and USB Keying (RTTY) to DTR, or the other way round, and choose the same in Settings > Keying. Set RTTY mark to 2125 and shift to 170. RTTY keying polarity stays Normal.
-- The IC-7300MKII has two USB ports. OpenLogBook can use one while OpenRTTY uses the other.
+- The IC-7300MKII has two USB ports. OpenLogBook can use one while OpenDigi uses the other.
 
 = RTTY contacts
 # An everyday contact
@@ -242,7 +242,7 @@ K1ABC calls:
 **KN** means: only you, please. **K** means: anyone. **SK** is the end. **BTU** is back to you.
 **Enter** logs a contact at any time.
 # Contests
-Choose the contest in the **Contest** menu. The form then asks for what the other station sends, and the messages have what you send. During a contest OpenRTTY does not change the mode by itself.
+Choose the contest in the **Contest** menu. The form then asks for what the other station sends, and the messages have what you send. During a contest OpenDigi does not change the mode by itself.
 - **Calling CQ (run)**: F1 calls. Somebody answers: click the callsign and press F2. They send their report: click it, and press F3. That thanks them, logs the contact and calls again.
 - **Answering (S&P)**: click the callsign, F1 sends yours. They send their report: click it, press F3. That sends yours and logs.
 - DUPE is shown in red when you worked the station on this band in this mode already.
@@ -255,7 +255,7 @@ Choose the contest in the **Contest** menu. The form then asks for what the othe
 Read the rules of the contest before you send in a log.
 # How RTTY works
 RTTY sends each letter as five bits, with a start bit before and a pause of 1.5 bits after. A bit is one of two tones: **mark** is 1, **space** is 0. At 45.45 baud a bit lasts 22 milliseconds, which makes 60 words a minute.
-Five bits give only 32 codes, so letters and figures share them. A shift code says which is meant. When noise hits that code, 599 arrives as TOO, and the other way round. OpenRTTY goes back to letters after a space (USOS), as nearly every program does, and shifts again after a space when it sends.
+Five bits give only 32 codes, so letters and figures share them. A shift code says which is meant. When noise hits that code, 599 arrives as TOO, and the other way round. OpenDigi goes back to letters after a space (USOS), as nearly every program does, and shifts again after a space when it sends.
 There is no error correction. That is why important things are sent twice.
 On the air the mark is the higher frequency. In LSB sound that is the lower tone: 2125 Hz, with the space at 2295 Hz. The frequency of an RTTY station is that of its mark.
 
@@ -264,7 +264,7 @@ On the air the mark is the higher frequency. In LSB sound that is the lower tone
 PSK31 is typing from keyboard to keyboard on the air. It was made by Peter Martinez, G3PLX, and shown to the world in 1998. A signal is only about 31 Hz wide, so ten or twenty of them fit where one voice would be, and a few watts go far, because all the power is in that small space. It sends about 50 words a minute, as fast as most people type.
 @Good for | Quiet talks, small antennas, low power, small stations, evenings without a contest.
 @Not so good for | Paths over the poles and fast flutter: the phase of the signal is then torn apart. RTTY stands that better.
-OpenRTTY uses **BPSK31**, the usual kind. QPSK31, PSK63 and PSK125 are not read.
+OpenDigi uses **BPSK31**, the usual kind. QPSK31, PSK63 and PSK125 are not read.
 ![psk31|Six PSK31 signals beside each other. The one at 1500 Hz is received.]
 # Set up for PSK31
 1. Set up the station, sound and radio as in First steps.
@@ -314,7 +314,7 @@ In PSK31 many give **RSQ** instead of RST: readability, strength, quality.
 @Quality 1 to 9 | How clean it is: 9 one clean line. 7: one pair of false lines beside it just visible. 5: one pair easy to see. 3: several pairs. 1: a wide smear.
 RSQ 599 and RST 599 look the same, and either is understood. If somebody gives you less than 7 for quality, turn **Output** down.
 ## The report by itself
-OpenRTTY measures the station you hear and writes the report in **RST Sent**, once its callsign is in the box. The messages, with {RST}, and the log take it from there. It needs about four seconds of signal.
+OpenDigi measures the station you hear and writes the report in **RST Sent**, once its callsign is in the box. The messages, with {RST}, and the log take it from there. It needs about four seconds of signal.
 - **Readability**: how many of the letters came in clearly. In RTTY the letters that noise makes before and after a message do not count.
 - **Strength**: how far the signal is above the noise.
 - **Quality** in PSK31: the IMD, which can be measured only while the station idles for about two seconds. Without that it stays 9. In RTTY the third figure is always 9.
@@ -327,7 +327,7 @@ A report that you type stays. Once a message with the report has gone out, it st
 @Nobody answers | Look at your frequency on a web receiver or at pskreporter.info. Try another band: 20 m by day, 40 m or 80 m in the evening.
 @AFC runs to a neighbour | A stronger station is close. Turn AFC off and click yours again.
 @The mode changes to RTTY while you wait | That is Auto. Turn it off to stay in PSK31.
-@A letter is missing | In a deep fade OpenRTTY leaves out letters that it could only guess.
+@A letter is missing | In a deep fade OpenDigi leaves out letters that it could only guess.
 @A stray letter now and then at the end | The other transmitter went off in the middle of a sign. It means nothing.
 # How PSK31 works
 It is one tone. For a **0** its phase turns round (by 180 degrees), for a **1** it stays. There are 31.25 of these steps in a second. At each turn the strength goes softly to nothing and back, which keeps the signal narrow, and which is why the radio must not bend it.
@@ -362,11 +362,11 @@ These are the places where people are, as several sources agree (see the end). P
 - **PSK31**: evenings and weekends around 14.070.
 - **RTTY**: on contest weekends the band is full: CQ WPX RTTY in February, CQ WW RTTY in September, ARRL RTTY Roundup in January. On other days look near 14.080 to 14.090. W1AW sends its bulletins in RTTY too.
 # Shown and logged frequency
-OpenRTTY shows what the radio shows, and logs where the signal is: for RTTY the mark, for PSK31 the middle of the line.
+OpenDigi shows what the radio shows, and logs where the signal is: for RTTY the mark, for PSK31 the middle of the line.
 - **RTTY in LSB** at the usual tones is 2125 Hz below the dial: 14.085.00 on the radio is a mark on 14.082.875, and that is logged. In USB it is above, on 14.087.295.
 - **PSK31 in USB** at 1500 Hz is above the dial: 14.070.00 on the radio is 14.071.500.
 - With **FSK**, in the radio's RTTY mode, the radio shows the mark itself.
-The band places in the Radio menu and the **Freq** box set the radio to exactly the number you see. Without radio control, put what the radio's dial shows in the Freq box. OpenRTTY shows and keeps all frequencies down to 1 Hz, in the log, in ADIF files and in the names of recordings. Only Cabrillo files have whole kHz: that format wants it.
+The band places in the Radio menu and the **Freq** box set the radio to exactly the number you see. Without radio control, put what the radio's dial shows in the Freq box. OpenDigi shows and keeps all frequencies down to 1 Hz, in the log, in ADIF files and in the names of recordings. Only Cabrillo files have whole kHz: that format wants it.
 **OpenLogBook** up to 2.1.12 rounds the frequency of a contact it receives to the decimal places it shows, 3 at first. To keep all of them, choose **View > Frequency > 6 decimal places** there.
 When someone gives you a frequency, click their signal in the dark picture.
 # Sources and rules
@@ -375,17 +375,17 @@ The places come from the band plans of the ARRL and of the IARU regions 1 and 2,
 
 = Log and backups
 # Who is it?
-When you enter a callsign, OpenRTTY looks the station up. It uses the lookups of OpenLogBook in the order you chose there (**Tools > Lookup methods**): QRZ.com, HamQTH.com, the offline callbook, your log and the country list. Name, state, CQ zone and grid are filled in when they are empty. Below the buttons you see who and where the station is, how far, and where to turn the antenna.
+When you enter a callsign, OpenDigi looks the station up. It uses the lookups of OpenLogBook in the order you chose there (**Tools > Lookup methods**): QRZ.com, HamQTH.com, the offline callbook, your log and the country list. Name, state, CQ zone and grid are filled in when they are empty. Below the buttons you see who and where the station is, how far, and where to turn the antenna.
 In a contest the state, the zone and a name that belongs to the exchange are only shown. Log what you hear.
-OpenLogBook need not run for this. OpenRTTY reads its folder, also the accounts for QRZ.com and HamQTH.com, and changes nothing there. **Settings > Lookup** shows what was found.
+OpenLogBook need not run for this. OpenDigi reads its folder, also the accounts for QRZ.com and HamQTH.com, and changes nothing there. **Settings > Lookup** shows what was found.
 # Without OpenLogBook
-When OpenLogBook is not on this computer, OpenRTTY downloads the lists itself, soon after the start: the callsigns of the USA (FCC, about 190 MB) and Canada (ISED), and the country list of country-files.com. It renews them once a week, as OpenLogBook does, and keeps them in callbook.db in its data folder. The line at the bottom shows how far it is, and you can go on working. **Settings > Lookup** has a tick to turn this off, and **Update now**. Once OpenLogBook is there, its lists are used and nothing is downloaded.
+When OpenLogBook is not on this computer, OpenDigi downloads the lists itself, soon after the start: the callsigns of the USA (FCC, about 190 MB) and Canada (ISED), and the country list of country-files.com. It renews them once a week, as OpenLogBook does, and keeps them in callbook.db in its data folder. The line at the bottom shows how far it is, and you can go on working. **Settings > Lookup** has a tick to turn this off, and **Update now**. Once OpenLogBook is there, its lists are used and nothing is downloaded.
 Your own accounts for QRZ.com and HamQTH.com can be entered there, too.
 # OpenLogBook
-OpenRTTY works alone, and keeps your contacts in its own list. With OpenLogBook running, they go there too. The corner at the bottom right shows the state; click it for the settings.
+OpenDigi works alone, and keeps your contacts in its own list. With OpenLogBook running, they go there too. The corner at the bottom right shows the state; click it for the settings.
 ## Everyday contacts
-In OpenLogBook turn on **Tools > External Logging**. OpenRTTY then hands over each contact the way WSJT-X does, with its mode: RTTY or PSK31. The UDP port must be the same in both: **Settings > External** there, **Settings > OpenLogBook** here. OpenLogBook looks the station up, saves it, and sends it to your online logs if it does that for your other contacts. It also shows the station you are working and your frequency.
-While that link is on, OpenLogBook leaves the COM port of your radio to OpenRTTY.
+In OpenLogBook turn on **Tools > External Logging**. OpenDigi then hands over each contact the way WSJT-X does, with its mode: RTTY or PSK31. The UDP port must be the same in both: **Settings > External** there, **Settings > OpenLogBook** here. OpenLogBook looks the station up, saves it, and sends it to your online logs if it does that for your other contacts. It also shows the station you are working and your frequency.
+While that link is on, OpenLogBook leaves the COM port of your radio to OpenDigi.
 ## Contest contacts
 The ARRL RTTY Roundup, the NAQP RTTY and the Weekly RTTY Test have their own windows and logs in OpenLogBook. For these, choose **Network > Server** in OpenLogBook, and enter the four digits it shows in **Settings > OpenLogBook** here. Your contacts then appear in the contest window with the points, and you see here who was worked there. With this connection the list **Previous QSOs with this station** also works.
 ## Transfer by hand
@@ -397,19 +397,19 @@ Contacts wait here, and the corner says how many. They are handed over when Open
 A backup is one file with **all contacts and all settings**: your station, the radio, the levels, the presets and the messages on F1 to F12. The log can be saved beside it as ADIF, which every logbook reads.
 ![backup|Settings > Backup, also at File > Backup > Backup settings]
 1. Open **File > Backup > Backup settings** and choose a **folder**, best on another drive, a USB stick, or a folder that is copied to the cloud.
-2. Choose **when**: at the start, at the end, or both. OpenRTTY does it by itself from then on. Without a folder it makes no backups by itself.
-3. Choose **how many** to keep. Older ones are deleted, but only OpenRTTY's own in that folder.
+2. Choose **when**: at the start, at the end, or both. OpenDigi does it by itself from then on. Without a folder it makes no backups by itself.
+3. Choose **how many** to keep. Older ones are deleted, but only OpenDigi's own in that folder.
 @Back up now | Makes one at once, into the backup folder.
 @Save a backup copy as... | One file with a name and place of your choice. It is never deleted.
 @Restore from a backup... | Brings back the log, the settings, or both. What there was before is saved first in the data folder, as before_restore and the date, so that you can go back.
-If a backup at the end fails, for example because the USB stick is not there, OpenRTTY asks before it closes.
+If a backup at the end fails, for example because the USB stick is not there, OpenDigi asks before it closes.
 !note | Contacts that OpenLogBook has got already are not sent to it again after a restore.
 !note | Recordings are not in the backup, they are too big. The passwords for lookups are locked to your Windows account: on another computer enter them again.
 ## Move to another computer
-Install OpenRTTY there, choose **File > Backup > Restore from a backup**, then look at the sound devices and the COM port in Settings: they have other names there.
+Install OpenDigi there, choose **File > Backup > Restore from a backup**, then look at the sound devices and the COM port in Settings: they have other names there.
 # Your files
-Everything OpenRTTY keeps is in the folder **data** beside openrtty.exe: settings.json, contacts.jsonl and the folder recordings. **File > Open the data folder** shows it.
-The picture at the start is icons\openrtty.png beside openrtty.exe. Click it to close it sooner.
+Everything OpenDigi keeps is in the folder **data** beside opendigi.exe: settings.json, contacts.jsonl and the folder recordings. **File > Open the data folder** shows it.
+The picture at the start is icons\opendigi.png beside opendigi.exe. Click it to close it sooner.
 
 = Keys
 # All keys

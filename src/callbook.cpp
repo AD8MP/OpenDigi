@@ -1,4 +1,4 @@
-// OpenRTTY's own callbook, for a computer without OpenLogBook. The three imports are those of OpenLogBook (datasources.cpp), into the same tables.
+// OpenDigi's own callbook, for a computer without OpenLogBook. The three imports are those of OpenLogBook (datasources.cpp), into the same tables.
 #include "callbook.h"
 #include "lookup.h"
 #include "sqlite.h"
@@ -48,7 +48,7 @@ static void updated(Db& db, const Str& key, long long count) {
 }
 static Str fetch(const Source& s, const Say& say, const Go& go) {   // the file it is in
     Str url = s.url;
-    const Str name = url.substr(url.rfind('/') + 1), path = u::path_join(downloads_dir(), name), test = u::env("OPENRTTY_BOOK_URL");   // test: from a local server
+    const Str name = url.substr(url.rfind('/') + 1), path = u::path_join(downloads_dir(), name), test = u::env("OPENDIGI_BOOK_URL");   // test: from a local server
     if (!test.empty()) url = test + name;
     say(Str("Downloading ") + s.title + "...");
     double last = 0;

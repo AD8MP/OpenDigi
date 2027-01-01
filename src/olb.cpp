@@ -13,7 +13,7 @@ struct Writer {
     Str d;
     void n(uint64_t v, int bytes) { for (int i = bytes - 1; i >= 0; i--) d += (char)(v >> (8 * i)); }
     void s(const Str& t) { n(t.size(), 4); d += t; }
-    explicit Writer(int type) { n(0xadbccbda, 4); n(2, 4); n(type, 4); s("OpenRTTY"); }
+    explicit Writer(int type) { n(0xadbccbda, 4); n(2, 4); n(type, 4); s("OpenDigi"); }
 };
 const int LAN_PORT = 52740;
 struct Refused : std::runtime_error { using std::runtime_error::runtime_error; };   // by OpenLogBook: asking again does not help
@@ -29,10 +29,10 @@ public:
         GetComputerNameW(name, &n);
         if (!c_.connect(host, port, 3000, &err)) throw std::runtime_error("OpenLogBook could not be reached at " + host + " (" + err + ")");
         const Json r = ask("{\"hello\": \"OpenLogBook\", \"ver\": " + quoted(version) + ", \"code\": " + quoted(code) + ", \"kind\": \"db\", \"name\": " +
-                           quoted(u::N(name) + " OpenRTTY") + ", \"op\": \"RTTY\", \"db\": " + quoted(db) + "}");
+                           quoted(u::N(name) + " OpenDigi") + ", \"op\": \"RTTY\", \"db\": " + quoted(db) + "}");
         server = r["server"].str();
         for (auto& q : query("PRAGMA table_info(qso)")) columns.insert(u::get(q, "name"));
-        if (!columns.count("call") || !columns.count("qso_date")) throw Refused("This version of OpenLogBook keeps its log in a way OpenRTTY does not know");
+        if (!columns.count("call") || !columns.count("qso_date")) throw Refused("This version of OpenLogBook keeps its log in a way OpenDigi does not know");
     }
     std::vector<Row> query(const Str& sql, const StrVec& p = {}) {
         const Json r = ask(request("query", sql, p));
@@ -76,7 +76,7 @@ private:
         bool ok = false;
         const Json r = Json::parse(buf_.substr(0, nl), &ok);
         buf_.erase(0, nl + 1);
-        if (!ok) { close(); throw std::runtime_error("OpenLogBook sent something OpenRTTY cannot read"); }
+        if (!ok) { close(); throw std::runtime_error("OpenLogBook sent something OpenDigi cannot read"); }
         if (!r["ok"].b) throw Refused(r["error"].str());
         return r;
     }

@@ -399,8 +399,8 @@ Str lookup_method_title(const Str& key) {
 
 struct LookupWork {
     std::mutex mx;
-    std::map<Str, Str> own;                          // the settings of OpenRTTY
-    Str dir, book, problem, accounts = "?";        // OpenLogBook's data; where callbook.db is: there, or OpenRTTY's own
+    std::map<Str, Str> own;                          // the settings of OpenDigi
+    Str dir, book, problem, accounts = "?";        // OpenLogBook's data; where callbook.db is: there, or OpenDigi's own
     std::vector<LookupMethod> methods;
     std::shared_ptr<QRZLookup> qrz;
     std::shared_ptr<HamQTHLookup> hamqth;
@@ -424,7 +424,7 @@ void LookupWork::refresh() {
         catch (std::exception& e) { problem = Str("OpenLogBook's settings could not be read: ") + e.what(); }
     }
     methods = lookup_methods(s);
-    auto account = [&](const Str& key, Str& user, Str& pass) {   // an account of OpenRTTY's own goes first, and is then on
+    auto account = [&](const Str& key, Str& user, Str& pass) {   // an account of OpenDigi's own goes first, and is then on
         user = u::get(own, key + "_user");
         pass = secret_read(u::get(own, key + "_pass"));
         if (!user.empty() && !pass.empty()) { for (auto& m : methods) if (m.key == key) m.on = true; return; }
@@ -658,7 +658,7 @@ std::map<Str, Str> Lookup::olb_settings(const Str& dir, const StrVec& keys) {
 Str secret_keep(const Str& plain) {
     if (plain.empty()) return "";
     DATA_BLOB in{(DWORD)plain.size(), (BYTE*)plain.data()}, out{};
-    if (!CryptProtectData(&in, L"OpenRTTY", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return "";
+    if (!CryptProtectData(&in, L"OpenDigi", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return "";
     Str t;
     for (DWORD i = 0; i < out.cbData; i++) t += u::fmt("%02x", out.pbData[i]);
     LocalFree(out.pbData);

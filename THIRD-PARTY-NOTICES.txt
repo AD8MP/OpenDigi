@@ -1,5 +1,5 @@
-OpenRTTY: parts made by others
-Copyright (C) 2026 AD8MP. OpenRTTY is free software under the GNU General Public License
+OpenDigi: parts made by others
+Copyright (C) 2026 AD8MP. OpenDigi is free software under the GNU General Public License
 v3.0 (LICENSE). It is made with parts of OpenLogBook, (C) 2026 AD8MP, the same license:
 https://github.com/AD8MP/OpenLogBook
 
@@ -8,7 +8,7 @@ It contains or was made with these parts, under their own terms:
 wfview (https://wfview.org)
   Radio data in src/shared/rigdata_gen.cpp was made from wfview's rig files, through OpenLogBook.
   Copyright (C) 2017-2026 Elliott H. Liggett (W6EL) and Phil Taylor (M0VSE).
-  GNU General Public License v3.0, the same as OpenRTTY.
+  GNU General Public License v3.0, the same as OpenDigi.
 
 Hamlib (https://hamlib.github.io)
   The table of what each radio has (modes, bands, preamps, attenuators, antennas) in
@@ -27,7 +27,7 @@ GCC runtime libraries (libgcc, libstdc++)
 MinGW-w64 runtime and winpthreads
   Their notices are printed in full below.
 
-Radio, contest and organization names are trademarks of their owners. OpenRTTY is not
+Radio, contest and organization names are trademarks of their owners. OpenDigi is not
 connected with them.
 
 ======================================================================

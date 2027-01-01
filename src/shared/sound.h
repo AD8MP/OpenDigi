@@ -14,7 +14,7 @@
 
 namespace snd {
 // Tests: files in this folder instead of sound devices. mic.wav is what the microphone hears; what is played is written to play_N.wav.
-inline Str test_dir() { return u::env("OPENRTTY_SOUND_TEST"); }
+inline Str test_dir() { return u::env("OPENDIGI_SOUND_TEST"); }
 
 const int RATE = 16000;
 // ---------------------------------------------------------------- sound files
@@ -264,7 +264,7 @@ struct AudioMeter : IUnknown {   // IAudioMeterInformation, which MinGW does not
     virtual HRESULT STDMETHODCALLTYPE GetChannelsPeakValues(UINT32, float*) = 0;
     virtual HRESULT STDMETHODCALLTYPE QueryHardwareSupport(DWORD*) = 0;
 };
-class Output {   // OpenRTTY: what Windows does with an output or input: its volume, and the sound that really arrives there
+class Output {   // OpenDigi: what Windows does with an output or input: its volume, and the sound that really arrives there
 public:
     explicit Output(const Str& id) {
         IMMDeviceEnumerator* e = nullptr;
@@ -325,7 +325,7 @@ public:
     void put(const int16_t* p, size_t n) { wait_.insert(wait_.end(), p, p + n); pump(); }
     void flush() { while (!wait_.empty() && wait_.size() % size_) wait_.push_back(0); pump(); }   // also the last, shorter piece
     double queued() {                              // seconds of sound that are still to be heard
-        pump();                                    // OpenRTTY: also what found no room before, or it would wait for ever
+        pump();                                    // OpenDigi: also what found no room before, or it would wait for ever
         if (!test_.empty()) return std::max(0.0, end_ - u::mono_seconds());
         size_t n = wait_.size();
         for (auto& h : hdr_) if (!(h.dwFlags & WHDR_DONE)) n += size_;

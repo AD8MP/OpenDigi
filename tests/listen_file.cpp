@@ -1,4 +1,4 @@
-// Plays a WAV recording (16 bits) through OpenRTTY's decoders the way the program does with Auto on: RTTY first, and to the other
+// Plays a WAV recording (16 bits) through OpenDigi's decoders the way the program does with Auto on: RTTY first, and to the other
 // mode when nothing was heard for 5 seconds and the other mode is there twice. Prints the time of each change, and the text.
 //   g++ -std=c++17 -O2 -Isrc tests/listen_file.cpp src/psk.cpp src/modem.cpp -o listen_file
 //   listen_file recording.wav [mark tone of the first RTTY signal, 2125] [L or U, the sideband] [from s] [to s]

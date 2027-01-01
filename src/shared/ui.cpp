@@ -189,9 +189,9 @@ void init(HINSTANCE h) {
     WNDCLASSEXW wc{sizeof wc};
     wc.lpfnWndProc = msg_proc;
     wc.hInstance = h;
-    wc.lpszClassName = L"OpenRttyMsg";
+    wc.lpszClassName = L"OpenDigiMsg";
     RegisterClassExW(&wc);
-    g_msgwnd = CreateWindowExW(0, L"OpenRttyMsg", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, h, nullptr);
+    g_msgwnd = CreateWindowExW(0, L"OpenDigiMsg", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, h, nullptr);
     WNDCLASSEXW w2{sizeof w2};
     w2.style = CS_DBLCLKS;
     w2.lpfnWndProc = Window::proc;
@@ -201,7 +201,7 @@ void init(HINSTANCE h) {
     w2.hIcon = LoadIconW(exe, MAKEINTRESOURCEW(1));
     w2.hIconSm = (HICON)LoadImageW(exe, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
                                    GetSystemMetrics(SM_CYSMICON), 0);
-    w2.lpszClassName = L"OpenRttyWnd";
+    w2.lpszClassName = L"OpenDigiWnd";
     RegisterClassExW(&w2);
 }
 
@@ -359,7 +359,7 @@ void Grid::place(RECT rc, HDWP& dwp) {
         cols[1] = usable - cols[0];
     }
     if (equal) {
-        const int n = (int)cols.size(), room = W - hgap * (n - 1);   // OpenRTTY: also with gaps between the columns
+        const int n = (int)cols.size(), room = W - hgap * (n - 1);   // OpenDigi: also with gaps between the columns
         for (int i = 0; i < n; i++) cols[i] = room * (i + 1) / n - room * i / n;
     }
     if (H > nh) spread(rows, rw_, H - nh);
@@ -397,7 +397,7 @@ void Grid::show(bool on) {
 }
 void Grid::enable(bool on) {
     for (auto& it : items) {
-        if (it.hwnd && !it.group && !GetPropW(it.hwnd, L"OpenRttyHint")) EnableWindow(it.hwnd, on);
+        if (it.hwnd && !it.group && !GetPropW(it.hwnd, L"OpenDigiHint")) EnableWindow(it.hwnd, on);
         if (it.sub) it.sub->enable(on);
     }
 }
@@ -435,7 +435,7 @@ void Window::create(const Str& title, int w, int h, Window* owner, bool resizabl
         x = o.left + std::max<LONG>(20, ((o.right - o.left) - (r.right - r.left)) / 2);
         y = o.top + std::max<LONG>(20, ((o.bottom - o.top) - (r.bottom - r.top)) / 3);
     }
-    hwnd = CreateWindowExW(ex, L"OpenRttyWnd", u::W(title).c_str(), style, x, y, r.right - r.left, r.bottom - r.top,
+    hwnd = CreateWindowExW(ex, L"OpenDigiWnd", u::W(title).c_str(), style, x, y, r.right - r.left, r.bottom - r.top,
                            owner ? owner->hwnd : nullptr, nullptr, hinst, this);
     g_tops.insert(hwnd);
     night_title(hwnd);

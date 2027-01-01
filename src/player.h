@@ -36,7 +36,7 @@ public:
     bool made_utc() const { return made_utc_; }             // the file says that this is UTC; otherwise it is whatever that clock showed
     Str side() const { return side_; }                      // the sideband it was recorded in, as the file says: LSB, USB or nothing
 private:
-    void date(const Str& t) {                               // 20261231_181025, OpenRTTY_20261231_181025Z, or "RX 2026-12-31 18:10:25 UTC"
+    void date(const Str& t) {                               // 20261231_181025, OpenDigi_20261231_181025Z (OpenRTTY_ before 2027), or "RX 2026-12-31 18:10:25 UTC"
         static const std::regex form("(?:^|[^0-9])(20[0-9]{2})([-/]?)([0-9]{2})\\2([0-9]{2})[-_ T]([0-9]{2}):?([0-9]{2}):?([0-9]{2})(Z| UTC)?(?![0-9])");
         std::smatch m;
         made_ = 0;
@@ -76,7 +76,7 @@ private:
                 if ((kind != 1 && kind != 0xFFFE) || bits != 16 || channels_ < 1 || channels_ > 2 || rate_ < 4000 || rate_ > 192000) throw std::runtime_error("Only WAV files of 16 bits, mono or stereo, can be played.");
                 wide_ = channels_ * 2;
             } else if (!c.compare(0, 4, "LIST")) {
-                const Str t = get(at + 8, std::min<uint32_t>(n, 4096));   // OpenRTTY and the recorder of an Icom write the mode here
+                const Str t = get(at + 8, std::min<uint32_t>(n, 4096));   // OpenDigi and the recorder of an Icom write the mode here
                 for (auto m : {"LSB", "USB"}) if (side_.empty() && t.find(m) != Str::npos) side_ = m;
                 const int64_t was = made_;
                 const bool utc = made_utc_;

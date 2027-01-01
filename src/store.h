@@ -1,8 +1,8 @@
-// The settings and the contacts of OpenRTTY, in its data folder: settings.json and contacts.jsonl (one contact a line).
+// The settings and the contacts of OpenDigi, in its data folder: settings.json and contacts.jsonl (one contact a line).
 #pragma once
 #include "shared/util.h"
 
-#define APP_NAME "OpenRTTY"
+#define APP_NAME "OpenDigi"
 #define APP_VERSION "1.15.0"
 
 using Settings = std::map<Str, Str>;
@@ -19,7 +19,7 @@ public:
     void save(int patience);                     // ms to try again while another program holds the file; throws as set() does
     Settings all() const;                        // with the defaults
 
-    // A contact has the names of OpenLogBook's columns. Of OpenRTTY itself: _id, _to ("" the main log, or a contest log) and
+    // A contact has the names of OpenLogBook's columns. Of OpenDigi itself: _id, _to ("" the main log, or a contest log) and
     // _state ("wait": not in OpenLogBook yet, "sent", "keep": only here)
     std::vector<Row> contacts;                   // oldest first
     Row& add(Row q);

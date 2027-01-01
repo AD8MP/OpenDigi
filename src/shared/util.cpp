@@ -329,7 +329,7 @@ Str app_dir() {
     return dirname(N(std::wstring(buf, n)));
 }
 Str data_dir() {
-    Str d = env("OPENRTTY_DATA");
+    Str d = env("OPENDIGI_DATA");
     if (d.empty()) d = path_join(app_dir(), "data");
     make_dirs(d);
     return d;
