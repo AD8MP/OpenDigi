@@ -4,6 +4,8 @@
 /installer/build/
 /OpenDigi-Setup-*.zip
 /OpenDigi-Linux.tar.gz
+/openrtty*.exe
+/OpenRTTY-*
 # your own contacts and settings: never commit these
 /data/
 *.adi
