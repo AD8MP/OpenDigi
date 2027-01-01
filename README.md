@@ -35,7 +35,7 @@ External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While 
 - Looks up each new callsign: QRZ.com, HamQTH.com, and OpenLogBook's offline callbook, log and country list. Without OpenLogBook it downloads the callbook (FCC USA, ISED Canada) and the country list (country-files.com) itself
 - Six presets for the output, input and squelch dials
 - What the radio hears on the computer's speakers, with its own volume, and silenced by the squelch if you like
-- The date and the time (UTC or local), as long or short as you like, and the offset frequency before each received message; a click on the frequency takes the cursor back; for a recording, when it was on the air
+- The date and the time (UTC or local), as long or short as you like, and the offset frequency before each message, received or sent; a click on the frequency takes the cursor back; for a recording, when it was on the air
 - Records the sound of the radio as WAV files, plays them back on the speakers, and reads them again
 - Backups of the log and the settings, by itself at the start and the end, with restore
 - Contacts are logged with the frequency of the signal: the mark, or the middle of a PSK31 signal

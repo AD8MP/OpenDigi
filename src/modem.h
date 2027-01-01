@@ -161,7 +161,8 @@ private:
 class Spectrum {
 public:
     static constexpr int SIZE = 4096;                      // 2.93 Hz a line at 12000
-    explicit Spectrum(int hop = 1024);
+    static constexpr int HOP = 1024;                       // a row each 0.085 seconds
+    explicit Spectrum(int hop = HOP);
     void feed(const float* p, size_t n);
     std::deque<std::vector<float>> rows;                   // dB, from 0 Hz up to 4000 Hz
     static constexpr double HZ = 12000.0 / SIZE;

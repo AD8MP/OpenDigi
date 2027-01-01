@@ -20,8 +20,8 @@ GUIDE_SPEAKERS RCDATA "guide/speakers.png"
 SPLASH RCDATA "../icons/openrtty.png"
 
 1 VERSIONINFO
-FILEVERSION 1,13,0,0
-PRODUCTVERSION 1,13,0,0
+FILEVERSION 1,14,0,0
+PRODUCTVERSION 1,14,0,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -31,9 +31,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "AD8MP"
       VALUE "FileDescription", "OpenRTTY radioteletype for amateur radio"
-      VALUE "FileVersion", "1.13.0"
+      VALUE "FileVersion", "1.14.0"
       VALUE "ProductName", "OpenRTTY"
-      VALUE "ProductVersion", "1.13.0"
+      VALUE "ProductVersion", "1.14.0"
       VALUE "OriginalFilename", "openrtty.exe"
     END
   END

@@ -602,6 +602,7 @@ void App::tick() {
             if (!p.empty()) { put_message("\n" + t); unsent_ = text(txbox_); }
         }
         typing_ = ending_ = tuning_ = message_ = false;
+        own_fresh_ = true;
         set_text(tx_btn_, "Transmit (Ctrl+T)");
         if (!lines_ && GetWindowTextLengthW(rx_)) { add_text("\r\n", theme.text); lines_ = 1; }
     }
@@ -631,14 +632,14 @@ Str App::stamp_text(int64_t t, char zone) const {
     for (auto& x : STAMPS) if (store.get("stamp") == x.key) s = &x;
     return u::strftime_dt(zone == 'L' ? local_of(t) : u::from_epoch(t), s->form) + (zone ? Str(1, zone) : Str());
 }
-void App::put_stamp() {
+void App::put_stamp(bool own) {
     const char zone = store.get("time_zone") == "LOCAL" ? 'L' : 'Z';
     const int s = (int)player_.seconds();                    // a recording: when it was on the air
     const COLORREF gray = ink(RGB(0x70, 0x70, 0x70));
     add_text("[" + (!before_.on ? stamp_text(u::to_epoch(u::utc_now()), zone) : !player_.made() ? u::fmt("%d:%02d of the recording", s / 60, s % 60) :
                     stamp_text(player_.made() + s, player_.made_utc() ? zone : 0)), gray);   // without a letter: the clock of the radio, whatever that was
-    if (store.on("stamp_hz")) {
-        const Str hz = u::fmt("%.0f Hz", engine.heard_tones().mark);
+    if (store.on("stamp_hz") && !(own && method() == "fsk")) {   // FSK has no sound
+        const Str hz = u::fmt("%.0f Hz", (own && store.on("tx_lock") ? tones(tx_middle_) : engine.heard_tones()).mark);
         add_text(" " + hz, gray);
         color_last(hz.size(), ink(RGB(0x1f, 0x5f, 0xae)), false);   // to click
     }
@@ -662,12 +663,19 @@ void App::received(char c, bool own) {
         return;
     }
     if (c == ' ' && (lines_ || !GetWindowTextLengthW(rx_))) return;   // a line of spaces would look empty
-    if (own) fresh_ = true;                                  // what comes after it is an answer
-    else if (fresh_) {
+    if (own) {
+        fresh_ = true;                                       // what comes after it is an answer
+        if (own_fresh_) {
+            if (c == ' ') return;
+            if (!lines_ && GetWindowTextLengthW(rx_)) add_text("\r\n", col);
+            put_stamp(true);
+            own_fresh_ = false;
+        }
+    } else if (fresh_) {
         if (c == ' ') return;
         word_done();
         if (!lines_ && GetWindowTextLengthW(rx_)) add_text("\r\n", col);
-        put_stamp();
+        put_stamp(false);
         fresh_ = false;
         letters_ = 0;
     }

@@ -22,7 +22,7 @@ OpenRTTY {VERSION} receives and sends **RTTY** and **PSK31** with your radio and
 ![sound|Settings > Sound. Your devices have other names. The sending level belongs to the mode you are in: RTTY and PSK31 each keep their own.]
 # The main window
 ![controls|The band, the scope at the right, and the controls]
-@The dark picture | The band as the radio hears it: 300 to 3300 Hz of sound, the newest at the top. Click a signal to receive it. Its upper left corner shows the mode, RTTY or PSK31, and the **offset frequency**: where in the sound the cursor is. In the upper right corner stands how good the received signal is: see Signal readings.
+@The dark picture | The band as the radio hears it: 300 to 3300 Hz of sound, the newest at the top. The figures at its left edge are seconds since it was received, and a thin line goes across at each second. Click a signal to receive it. Its upper left corner shows the mode, RTTY or PSK31, and the **offset frequency**: where in the sound the cursor is. In the upper right corner stands how good the received signal is: see Signal readings.
 @The scope | Shows if you are tuned well. See Tuning a signal. In its upper right corner is the **mode of the radio** now.
 @Find signal | Looks for the nearest signal (Ctrl+F).
 @AFC | Follows a signal that drifts, or that you clicked a little beside.
@@ -49,6 +49,7 @@ An **RTTY** signal is a pair of lines 170 Hz apart. **Click between the two line
 - **Tune radio to signal** (Ctrl+N) moves the radio so that the signal is at the usual place in the sound, where the narrow filters of the radio are: 2125 Hz for RTTY, 1500 Hz for PSK31.
 # The received text
 Each message begins with the **date and the time**, in gray, in UTC or in local time as the button beside Auto says: the moment when its first letter was read. **Z** after the time is UTC, **L** is local time. **View > Date and time in the received text** has five forms, from HH:MM to the full date with seconds.
+What you send is red, and each transmission begins with the time when it went out.
 Beside the time is the **offset frequency**, the place of the signal in the sound, as it is shown in the upper left corner of the dark picture: the mark in RTTY, the middle in PSK31. **Click it** to take the cursor back there. It is counted from the dial of the radio, so it is the same station only while the dial and the sideband are as they were. **View > Offset frequency in the received text** turns it off.
 A new message begins after a pause of 2 seconds without a signal, after you have sent something, when you go to another signal, and after Clear.
 Callsigns are underlined: blue is new, gray is one you worked before on this band in this mode. **Click a word** to put it in the form: a callsign, a name, a state, a number and a grid each go to their own box.

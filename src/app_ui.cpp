@@ -510,6 +510,21 @@ void App::draw_waterfall(Graphics& g, int w, int h) {
         StretchDIBits(dc, 0, 0, w, top, 0, 0, n, rows, px.data(), &bi, DIB_RGB_COLORS, SRCCOPY);
         g.ReleaseHDC(dc);
     }
+    // how many seconds ago it was received, with a thin line across at each second
+    const REAL wide = (REAL)S(17), second = (REAL)(top * rtty::Decoder::RATE / (rtty::Spectrum::HOP * (double)rows));
+    if (!pic_.empty()) {
+        SolidBrush back(Color(190, 0x10, 0x16, 0x20));
+        g.FillRectangle(&back, 0.0f, 0.0f, wide, (REAL)top);
+        Pen line(Color(70, 255, 255, 255));
+        StringFormat mid;
+        mid.SetLineAlignment(StringAlignmentCenter);
+        for (int s = 1; s * second < top; s++) {
+            const REAL y = std::floor(s * second);
+            g.DrawLine(&line, 0.0f, y, (REAL)w, y);
+            const std::wstring t = std::to_wstring(s) + (s == 1 ? L"s" : L"");
+            if (y + S(6) <= top) g.DrawString(t.c_str(), -1, &f, PointF((REAL)S(2), y), &mid, &text);
+        }
+    }
     auto at = [&](double hz) { return (REAL)((hz - LOW) / (HIGH - LOW) * w); };
     for (int hz = 500; hz < 3300; hz += 500) {
         Pen p(Color(60, 255, 255, 255));
@@ -543,7 +558,7 @@ void App::draw_waterfall(Graphics& g, int w, int h) {
         const std::wstring t = u::W(s);
         RectF box;
         g.MeasureString(t.c_str(), -1, &bold, PointF(0, 0), &box);
-        box.Offset(left ? (REAL)0 : (REAL)w - box.Width, (REAL)S(4));
+        box.Offset(left ? wide : (REAL)w - box.Width, (REAL)S(4));
         SolidBrush back(Color(190, 0x10, 0x16, 0x20)), b(c);
         g.FillRectangle(&back, box);
         g.DrawString(t.c_str(), -1, &bold, PointF(box.X, box.Y), &b);

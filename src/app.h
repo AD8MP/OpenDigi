@@ -94,7 +94,8 @@ private:
     static constexpr Stamp STAMPS[] = {{"HM", "HH:MM", "%H:%M"}, {"HMS", "HH:MM:SS", "%H:%M:%S"}, {"MDHM", "MM-DD HH:MM", "%m-%d %H:%M"},
                                        {"YMDHM", "YYYY-MM-DD HH:MM", "%Y-%m-%d %H:%M"}, {"YMDHMS", "YYYY-MM-DD HH:MM:SS", "%Y-%m-%d %H:%M:%S"}};
     Str stamp_text(int64_t t, char zone) const;              // t in UTC. Z: so; L: in the time of this computer; 0: a clock that is not known
-    void put_stamp();                                        // of what is heard now, with its offset frequency
+    void put_stamp(bool own);                                // of what is heard or sent now, with its offset frequency
+    bool own_fresh_ = true;                                  // the next letter that is sent begins a transmission
     void go_back(double hz);                                 // the cursor to such an offset
     double heard_at_ = -100;                                 // the last sign of a signal
     bool fresh_ = true;                                      // the next letter begins a message
