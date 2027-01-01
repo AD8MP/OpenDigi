@@ -180,6 +180,8 @@ private:
     void hand_over(const Row& q);                // to OpenLogBook
     void hand_over_waiting();
     void edit_contact();
+    void log_menu(int x, int y);                             // right click in the log
+    void transfer(const std::vector<long long>& ids, bool contest_log);
     void delete_contacts();
     void export_file(bool cab);
     void set_option(const Str& key, const Str& value);

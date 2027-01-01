@@ -10,6 +10,13 @@ wfview (https://wfview.org)
   Copyright (C) 2017-2026 Elliott H. Liggett (W6EL) and Phil Taylor (M0VSE).
   GNU General Public License v3.0, the same as OpenRTTY.
 
+Hamlib (https://hamlib.github.io)
+  The table of what each radio has (modes, bands, preamps, attenuators, antennas) in
+  src/shared/rigctl.cpp was made with the help of Hamlib's radio descriptions, through
+  OpenLogBook. No program code of Hamlib is used.
+  Copyright (C) 2000-2026 Frank Singleton, Stephane Fillod and the Hamlib Group.
+  GNU Lesser General Public License v2.1 or later, used here under the GNU GPL v3.0.
+
 GCC runtime libraries (libgcc, libstdc++)
   Copyright (C) Free Software Foundation, Inc. GNU General Public License v3 with the
   GCC Runtime Library Exception.

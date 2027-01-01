@@ -106,7 +106,7 @@ void App::build_menu() {
     item(m, 260, "User's Guide", [this]() { open_guide(); });
     item(m, 261, "About OpenRTTY", [this]() {
         info(this, "OpenRTTY " APP_VERSION "\nRTTY and PSK31 for amateur radio, by AD8MP\n\nIt receives and sends RTTY and PSK31 with the sound of your radio, RTTY also by FSK, reads and tunes "
-                   "the radio, and puts your contacts in OpenLogBook.\n\nThe window, the radio control and the sound come from OpenLogBook. Radio data: wfview, (C) W6EL and M0VSE, GPL v3.\n\n"
+                   "the radio, and puts your contacts in OpenLogBook.\n\nThe window, the radio control and the sound come from OpenLogBook. Radio data: wfview, (C) W6EL and M0VSE, GPL v3, and Hamlib, (C) the Hamlib Group, LGPL v2.1.\n\n"
                    "Free software under the GNU GPL v3. See LICENSE.", "About OpenRTTY");
     });
     SetMenu(hwnd, menu_);
@@ -392,6 +392,7 @@ void App::build_ui() {
     log_.attach(this, listview());
     log_.columns({"Date", "UTC", "Call", "Band", "Mode", "Freq", "Sent", "Rcvd", "Exch sent", "Exch rcvd", "Name", "St", "Contest", "OpenLogBook"}, {84, 50, 100, 50, 60, 90, 50, 50, 100, 100, 90, 40, 110, 130});
     log_.on_dblclick = [this]() { edit_contact(); };
+    log_.on_rclick = [this](int x, int y) { log_menu(x, y); };
     log_.on_key = [this](int vk) { if (vk == VK_DELETE) delete_contacts(); };
     root.add(log_.hwnd, 2, 0, S(800), S(90), NSEW);
 

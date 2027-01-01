@@ -42,6 +42,7 @@ External Logging was called WSJT-X / JTDX link before OpenLogBook 2.1.12. While 
 - Four sets of twelve messages, on F1 to F12, shown filled in under the mouse; typing ahead; a click on a word fills the form
 - Contests: ARRL RTTY Roundup, NAQP RTTY, Weekly RTTY Test, CQ WW RTTY, CQ WPX RTTY, and two free forms for others
 - Exports ADIF and Cabrillo
+- A right click in the log transfers contacts to OpenLogBook, with the full frequency
 - A time limit for one transmission. Esc stops at once
 
 ## Your files

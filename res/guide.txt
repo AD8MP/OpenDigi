@@ -367,7 +367,7 @@ OpenRTTY shows what the radio shows, and logs where the signal is: for RTTY the 
 - **PSK31 in USB** at 1500 Hz is above the dial: 14.070.00 on the radio is 14.071.500.
 - With **FSK**, in the radio's RTTY mode, the radio shows the mark itself.
 The band places in the Radio menu and the **Freq** box set the radio to exactly the number you see. Without radio control, put what the radio's dial shows in the Freq box. OpenRTTY shows and keeps all frequencies down to 1 Hz, in the log, in ADIF files and in the names of recordings. Only Cabrillo files have whole kHz: that format wants it.
-**OpenLogBook** rounds the frequency of a contact it receives to the decimal places it shows, 3 at first. To keep all of them, choose **View > Frequency > 6 decimal places** there.
+**OpenLogBook** up to 2.1.12 rounds the frequency of a contact it receives to the decimal places it shows, 3 at first. To keep all of them, choose **View > Frequency > 6 decimal places** there.
 When someone gives you a frequency, click their signal in the dark picture.
 # Sources and rules
 The places come from the band plans of the ARRL and of the IARU regions 1 and 2, the RTTY frequency list of AA5AU, the PSK31 page and article of the ARRL, and the PSK31 lists at Wikipedia and several clubs, compared in December 2026. Where they differ, the topic says so.
@@ -388,6 +388,9 @@ In OpenLogBook turn on **Tools > External Logging**. OpenRTTY then hands over ea
 While that link is on, OpenLogBook leaves the COM port of your radio to OpenRTTY.
 ## Contest contacts
 The ARRL RTTY Roundup, the NAQP RTTY and the Weekly RTTY Test have their own windows and logs in OpenLogBook. For these, choose **Network > Server** in OpenLogBook, and enter the four digits it shows in **Settings > OpenLogBook** here. Your contacts then appear in the contest window with the points, and you see here who was worked there. With this connection the list **Previous QSOs with this station** also works.
+## Transfer by hand
+A **right click** on a contact in the list, or on several that are selected, can transfer them to OpenLogBook: to its main log, or to the log of the contest they belong to. **Transfer all that OpenLogBook has not got** takes the ones that wait and those marked "only here". The full frequency goes with them.
+What OpenLogBook has already, it does not log twice. From version 2.1.13 on it completes a frequency that it had rounded.
 ## When OpenLogBook is closed
 Contacts wait here, and the corner says how many. They are handed over when OpenLogBook is there again. **File > Export ADIF** makes a file for any logbook.
 # Backups

@@ -1387,6 +1387,60 @@ void App::hand_over_waiting() {
     const OlbState o = olb.state();
     for (auto& q : store.contacts) if (u::get(q, "_state") == "wait" && (u::get(q, "_to").empty() ? o.udp_on && o.heard : o.net)) hand_over(q);
 }
+void App::transfer(const std::vector<long long>& ids, bool contest_log) {
+    if (!store.on(contest_log ? "net_on" : "olb_on")) {
+        status(contest_log ? "The shared log is turned off. Turn it on in Settings > OpenLogBook." : "The link to OpenLogBook is turned off. Turn it on in Settings > OpenLogBook.", true);
+        return;
+    }
+    std::vector<Row> go;
+    for (auto id : ids) {
+        Row* q = store.find(std::to_string(id));
+        if (!q || flying_.count(std::to_string(id))) continue;
+        (*q)["_to"] = contest_log ? u::get(*q, "_log") : Str();
+        if ((*q)["_to"].empty()) q->erase("_to");
+        (*q)["_state"] = "wait";
+        go.push_back(*q);
+    }
+    if (go.empty()) return;
+    try { store.save_contacts(); } catch (std::exception& e) { error(this, e.what()); return; }
+    refresh_log();
+    for (auto& q : go) hand_over(q);
+}
+void App::log_menu(int x, int y) {
+    const auto ids = log_.selected_ids();
+    std::vector<long long> rest, here;                       // what OpenLogBook has not got; those of the selected that belong to a contest log there
+    Str name;
+    bool same = true;
+    for (auto& q : store.contacts) if (u::get(q, "_state") != "sent") rest.push_back(u::to_int(u::get(q, "_id")).value_or(0));
+    for (auto id : ids) if (const Row* q = store.find(std::to_string(id))) {
+        const Str l = u::get(*q, "_log");
+        if (l.empty() || (!name.empty() && l != name)) same = false;
+        name = l;
+    }
+    enum { MAIN = 1, CONTEST, REST, EDIT, DEL };
+    HMENU m = CreatePopupMenu();
+    auto item = [&](int id, const Str& t, bool on) { AppendMenuW(m, MF_STRING | (on ? 0 : MF_GRAYED), (UINT_PTR)id, u::W(t).c_str()); };
+    const Str many = ids.size() > 1 ? std::to_string(ids.size()) + " contacts" : "";
+    item(MAIN, "Transfer " + many + (many.empty() ? "" : " ") + "to OpenLogBook", !ids.empty());
+    if (same && !name.empty()) item(CONTEST, "Transfer " + many + (many.empty() ? "" : " ") + "to OpenLogBook's contest log " + name, true);
+    item(REST, "Transfer all that OpenLogBook has not got (" + std::to_string(rest.size()) + ")", !rest.empty());
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    item(EDIT, "Edit...", ids.size() == 1);
+    item(DEL, "Delete...", !ids.empty());
+    const int pick = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, hwnd, nullptr);
+    DestroyMenu(m);
+    if (pick == MAIN) transfer(ids, false);
+    else if (pick == CONTEST) transfer(ids, true);
+    else if (pick == EDIT) edit_contact();
+    else if (pick == DEL) delete_contacts();
+    else if (pick == REST) {                                 // each to where it belongs
+        for (auto id : rest) if (const Row* q = store.find(std::to_string(id)); q && !u::get(*q, "_to").empty()) here.push_back(id);
+        const std::set<long long> there(here.begin(), here.end());
+        rest.erase(std::remove_if(rest.begin(), rest.end(), [&](long long id) { return there.count(id) > 0; }), rest.end());
+        if (!here.empty()) transfer(here, true);
+        if (!rest.empty()) transfer(rest, false);
+    }
+}
 void App::refresh_log() {
     std::vector<StrVec> rows;
     std::vector<long long> ids;
